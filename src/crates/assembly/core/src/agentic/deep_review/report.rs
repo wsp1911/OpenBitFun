@@ -14,9 +14,9 @@ use crate::agentic::session::DEFAULT_COMPRESSION_CONTRACT_LIMIT;
 use crate::agentic::tools::framework::ToolUseContext;
 use crate::util::errors::OpenBitFunResult;
 use log::debug;
-use openbitfun_agent_runtime::deep_review::diagnostics as runtime_diagnostics;
-use openbitfun_agent_runtime::deep_review::report as runtime_report;
-pub(crate) use openbitfun_agent_runtime::deep_review::report::{
+use obf_agent_runtime::host::deep_review::diagnostics as runtime_diagnostics;
+use obf_agent_runtime::host::deep_review::report as runtime_report;
+pub(crate) use obf_agent_runtime::host::deep_review::report::{
     apply_review_evidence_guardrail, apply_review_runtime_limitation, apply_review_runtime_stale,
     deep_review_cache_from_completed_reviewers, fill_deep_review_cache_update_signals,
     fill_deep_review_packet_metadata,

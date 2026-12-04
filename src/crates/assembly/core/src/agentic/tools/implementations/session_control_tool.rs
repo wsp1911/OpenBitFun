@@ -14,8 +14,8 @@ use crate::service::workspace::{get_global_workspace_service, WorkspaceService};
 use crate::service_agent_runtime::CoreServiceAgentRuntime;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use async_trait::async_trait;
-use openbitfun_agent_runtime::sdk::AgentRuntime;
-use openbitfun_agent_runtime::session_control::{
+use obf_agent_runtime::host::AgentRuntime;
+use obf_agent_runtime::host::session_control::{
     render_session_control_tool_use_message, resolve_session_control_cancel_route,
     session_control_agent_type_or_default, session_control_cancel_result_message,
     session_control_cancel_status, session_control_created_result_message,
@@ -912,7 +912,7 @@ mod tests {
     use crate::agentic::tools::framework::ToolUseContext;
     use crate::agentic::WorkspaceBinding;
     use crate::service::workspace::{WorkspaceActivityMode, WorkspaceCreateOptions, WorkspaceKind};
-    use openbitfun_agent_runtime::sdk::AgentRuntimeBuilder;
+    use obf_agent_runtime::host::AgentRuntimeBuilder;
     use openbitfun_core_types::{
         SessionExecutionTarget, SessionExecutionTargetKind, WorktreeLifecycle,
     };

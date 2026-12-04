@@ -7,7 +7,7 @@ use crate::runtime::{
     UiSessionMetadataField,
 };
 use crate::startup_trace::DesktopStartupTrace;
-use openbitfun_agent_runtime::sdk::AgentSessionLineageSnapshot;
+use obf_agent_runtime::host::AgentSessionLineageSnapshot;
 use openbitfun_core::agentic::coordination::get_global_scheduler;
 use openbitfun_core::agentic::persistence::{SessionBranchResult, SessionMetadataPage};
 use openbitfun_core::service::remote_ssh::normalize_remote_workspace_path;

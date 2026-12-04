@@ -42,6 +42,7 @@ path = "tests/session_store_contracts.rs"
 required-features = ["workspace-ports"]
 
 [dependencies]
+obf-agent-core.workspace = true
 anyhow = { workspace = true, optional = true }
 async-trait = { workspace = true }
 openbitfun-permission-contracts = { version = "2.0.0", path = "../permission-contracts", optional = true }
@@ -54,27 +55,28 @@ ts-rs = { workspace = true, optional = true }
 
 [features]
 default = []
-agent-api = ["dep:openbitfun-core-types"]
-plugin-runtime = []
-hook-function-runtime = []
-script-tool-runtime = []
-ptc-runtime = []
-web-search-port = []
-workspace-ports = ["dep:anyhow", "dep:tokio-util", "dep:tokio", "tokio/io-util"]
-terminal-port = ["dep:tokio", "dep:tokio-util"]
-remote-exec-port = ["dep:tokio", "dep:tokio-util"]
+agent-api = ["obf-agent-core/host", "dep:openbitfun-core-types"]
+plugin-runtime = ["obf-agent-core/host"]
+hook-function-runtime = ["obf-agent-core/host"]
+script-tool-runtime = ["obf-agent-core/host"]
+ptc-runtime = ["obf-agent-core/host"]
+web-search-port = ["obf-agent-core/host"]
+workspace-ports = ["obf-agent-core/host", "dep:anyhow", "dep:tokio-util", "dep:tokio", "tokio/io-util"]
+terminal-port = ["obf-agent-core/host", "dep:tokio", "dep:tokio-util"]
+remote-exec-port = ["obf-agent-core/host", "dep:tokio", "dep:tokio-util"]
 tool-runtime-handles = [
     "workspace-ports",
     "terminal-port",
     "remote-exec-port",
 ]
-remote-workspace-ports = ["dep:openbitfun-core-types"]
-git-port = []
-runtime-event-port = []
+remote-workspace-ports = ["obf-agent-core/host", "dep:openbitfun-core-types"]
+git-port = ["obf-agent-core/host"]
+runtime-event-port = ["obf-agent-core/host"]
 permission = ["dep:openbitfun-permission-contracts", "dep:tokio-util"]
-product-search = ["dep:openbitfun-core-types"]
+product-search = ["obf-agent-core/host", "dep:openbitfun-core-types"]
 # Permission wire types share TypeScript derives with product consumers.
 ts = [
+    "obf-agent-core/ts",
     "dep:ts-rs",
     "dep:tokio-util",
     "agent-api",

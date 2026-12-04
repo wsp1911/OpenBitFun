@@ -512,7 +512,7 @@ impl crate::agentic::events::EventSubscriber for FleetBotProactivePushSubscriber
     async fn on_event(
         &self,
         event: &crate::agentic::events::AgenticEvent,
-    ) -> openbitfun_agent_runtime::event_bus::EventSubscriberResult {
+    ) -> obf_agent_runtime::host::event_bus::EventSubscriberResult {
         let crate::agentic::events::AgenticEvent::SessionHistoryChanged {
             session_id,
             settled_turn_id: Some(turn_id),

@@ -23,6 +23,8 @@ delivery form.
 | `native-ui` | Compiler from a `NativeUI` card (a TSX module) to the card factory the NSH clients run; pure in memory | [AGENTS.md](native-ui/AGENTS.md) |
 | `tool-execution` | Low-level file/search/tool IO helpers, ExecCommand presentation facts, Computer Use loop/retry policies, prompt-safe tool context facts, and provider-neutral tool runtime policies. Cargo package remains `tool-runtime`. | [AGENTS.md](tool-execution/AGENTS.md) |
 
+Product entry points import `obf_agent_runtime::host` from crates.io. Change shared execution behavior in OpenBitFun-SDK and update the workspace dependency after release. The local `agent-runtime` crate exposes compatibility paths and standalone contracts for the legacy migration adapter.
+
 ## Placement Rules
 
 - Put portable execution orchestration, agent lifecycle contracts,

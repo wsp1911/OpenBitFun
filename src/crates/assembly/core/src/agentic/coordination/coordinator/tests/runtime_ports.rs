@@ -21,12 +21,12 @@ fn migrated_runtime_ports_preserve_existing_core_error_messages() {
 
 #[tokio::test]
 async fn interaction_response_port_uses_user_question_owner_and_typed_stale_errors() {
-    use openbitfun_agent_runtime::sdk::{AgentInteractionResponsePort, AgentUserAnswersRequest};
+    use obf_agent_runtime::host::{AgentInteractionResponsePort, AgentUserAnswersRequest};
 
     let (coordinator, _) = test_coordinator();
     let answer_tool_id = format!("answer-{}", uuid::Uuid::new_v4());
     let (sender, receiver) = tokio::sync::oneshot::channel::<
-        openbitfun_agent_runtime::user_questions::UserInputResponse,
+        obf_agent_runtime::host::user_questions::UserInputResponse,
     >();
     crate::agentic::tools::user_input_manager::get_user_input_manager()
         .register_channel(answer_tool_id.clone(), sender);
@@ -66,7 +66,7 @@ async fn interaction_response_port_uses_user_question_owner_and_typed_stale_erro
 
 #[tokio::test]
 async fn session_model_port_preserves_core_not_found_errors() {
-    use openbitfun_agent_runtime::sdk::{AgentSessionModelPort, AgentSessionModelUpdateRequest};
+    use obf_agent_runtime::host::{AgentSessionModelPort, AgentSessionModelUpdateRequest};
 
     let (coordinator, _) = test_coordinator();
     let error = AgentSessionModelPort::update_session_model(
@@ -88,7 +88,7 @@ async fn session_model_port_preserves_core_not_found_errors() {
 
 #[tokio::test]
 async fn session_mode_port_preserves_core_not_found_errors() {
-    use openbitfun_agent_runtime::sdk::{AgentSessionModePort, AgentSessionModeUpdateRequest};
+    use obf_agent_runtime::host::{AgentSessionModePort, AgentSessionModeUpdateRequest};
 
     let (coordinator, _) = test_coordinator();
     let error = AgentSessionModePort::update_session_mode(
@@ -111,7 +111,7 @@ async fn session_mode_port_preserves_core_not_found_errors() {
 
 #[tokio::test]
 async fn session_mode_port_rejects_blank_mode_for_active_session() {
-    use openbitfun_agent_runtime::sdk::{AgentSessionModePort, AgentSessionModeUpdateRequest};
+    use obf_agent_runtime::host::{AgentSessionModePort, AgentSessionModeUpdateRequest};
 
     let (coordinator, _) = test_coordinator();
     let workspace_path = std::env::temp_dir().join(format!(
@@ -159,7 +159,7 @@ async fn session_mode_port_rejects_blank_mode_for_active_session() {
 
 #[tokio::test]
 async fn session_mode_port_rejects_unknown_mode_for_active_session() {
-    use openbitfun_agent_runtime::sdk::{AgentSessionModePort, AgentSessionModeUpdateRequest};
+    use obf_agent_runtime::host::{AgentSessionModePort, AgentSessionModeUpdateRequest};
 
     let (coordinator, _) = test_coordinator();
     let workspace_path = std::env::temp_dir().join(format!(
@@ -207,7 +207,7 @@ async fn session_mode_port_rejects_unknown_mode_for_active_session() {
 
 #[tokio::test]
 async fn session_mode_runtime_updates_the_real_core_session() {
-    use openbitfun_agent_runtime::sdk::{AgentRuntimeBuilder, AgentSessionModeUpdateRequest};
+    use obf_agent_runtime::host::{AgentRuntimeBuilder, AgentSessionModeUpdateRequest};
 
     let (coordinator, session_manager) = test_coordinator();
     let coordinator = Arc::new(coordinator);
@@ -262,7 +262,7 @@ async fn session_mode_runtime_updates_the_real_core_session() {
 
 #[tokio::test]
 async fn session_model_runtime_updates_the_real_core_session() {
-    use openbitfun_agent_runtime::sdk::{AgentRuntimeBuilder, AgentSessionModelUpdateRequest};
+    use obf_agent_runtime::host::{AgentRuntimeBuilder, AgentSessionModelUpdateRequest};
 
     let (coordinator, session_manager) = test_coordinator();
     let coordinator = Arc::new(coordinator);

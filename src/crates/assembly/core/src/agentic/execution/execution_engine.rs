@@ -74,12 +74,12 @@ use crate::util::types::Message as AIMessage;
 use crate::util::types::ToolDefinition;
 use dashmap::DashMap;
 use log::{debug, error, info, trace, warn};
-use openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY;
-use openbitfun_agent_runtime::prompt_suggestion::{
+use obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY;
+use obf_agent_runtime::host::prompt_suggestion::{
     turn_outcome_allows_prompt_suggestion, PromptSuggestionRuntime, PromptSuggestionTurnOutcome,
     PROMPT_SUGGESTION_ELIGIBLE_CONTEXT_KEY,
 };
-use openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY;
+use obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY;
 #[cfg(feature = "ptc-runtime")]
 use openbitfun_agent_tools::{
     PTC_NESTED_ALLOWED_TOOLS_CONTEXT_KEY, PTC_TOOL_PRESENTATION_CONTEXT_KEY,
@@ -133,8 +133,8 @@ fn deferred_tool_listing_reminder(
 }
 
 #[cfg(test)]
-use openbitfun_agent_runtime::turn_execution::reached_fixed_model_round_limit;
-use openbitfun_agent_runtime::turn_execution::{RoundOutput, ToolFailureRecovery, TurnExecution};
+use obf_agent_runtime::host::turn_execution::reached_fixed_model_round_limit;
+use obf_agent_runtime::host::turn_execution::{RoundOutput, ToolFailureRecovery, TurnExecution};
 
 fn runtime_context_needs_for_manifest(manifest: &ResolvedToolManifest) -> RuntimeContextNeeds {
     RuntimeContextNeeds::from_tool_names(manifest.all_visible_tool_names())
@@ -1067,7 +1067,7 @@ impl ExecutionEngine {
     ) -> Vec<Message> {
         use crate::agentic::core::MessageRole;
 
-        openbitfun_agent_runtime::turn_execution::context::trim_history(
+        obf_agent_runtime::host::turn_execution::context::trim_history(
             messages,
             context_window,
             |message| message.role == MessageRole::User,
@@ -3356,7 +3356,7 @@ impl ExecutionEngine {
         if !context
             .context
             .contains_key(crate::agentic::execution::round_executor::RESUMING_NATIVE_TOOL_TURN)
-            && openbitfun_agent_runtime::message::normalization::normalize_after_interruption(
+            && obf_agent_runtime::host::message::normalization::normalize_after_interruption(
                 &mut initial_messages,
             )
         {
@@ -3606,7 +3606,7 @@ impl ExecutionEngine {
         let output_schema = model_request_context
             .output_schema
             .as_ref()
-            .map(openbitfun_agent_runtime::structured_output::OutputSchema::compile)
+            .map(obf_agent_runtime::host::structured_output::OutputSchema::compile)
             .transpose()
             .map_err(|error| OpenBitFunError::Validation(error.to_string()))?;
         let mut output_retries = context
@@ -4058,7 +4058,7 @@ impl ExecutionEngine {
             }
         }
 
-        openbitfun_agent_runtime::drive_turn_rounds!(
+        obf_agent_runtime::drive_turn_rounds!(
             turn,
             || {
                 if self
@@ -4557,7 +4557,7 @@ impl ExecutionEngine {
                     if compression_eligible
                         && prefetch_enabled
                         && compression_prefetch.is_none()
-                        && openbitfun_agent_runtime::compression_prefetch::in_prefetch_window(
+                        && obf_agent_runtime::host::compression_prefetch::in_prefetch_window(
                             token_pressure.total_tokens,
                             token_pressure.input_limit,
                         )
@@ -4567,7 +4567,7 @@ impl ExecutionEngine {
                         "Compression prefetch admitted: session_id={}, turn_id={}, round_index={}, total_tokens={}, prefetch_limit={}, input_limit={}, context_window={}",
                         context.session_id, context.dialog_turn_id, round_index,
                         token_pressure.total_tokens,
-                        token_pressure.input_limit.saturating_sub(openbitfun_agent_runtime::compression_prefetch::PREFETCH_LEAD_TOKENS),
+                        token_pressure.input_limit.saturating_sub(obf_agent_runtime::host::compression_prefetch::PREFETCH_LEAD_TOKENS),
                         token_pressure.input_limit, context_window
                     );
                         let trace_dir = self
@@ -5150,7 +5150,7 @@ impl ExecutionEngine {
                 }
 
                 let committed_round_messages =
-                    openbitfun_agent_runtime::turn_execution::append_round_messages(
+                    obf_agent_runtime::host::turn_execution::append_round_messages(
                         &mut messages,
                         &round_result.assistant_message,
                         round_result.assistant_message_committed,
@@ -5420,7 +5420,7 @@ impl ExecutionEngine {
                         .await
                         .ok()
                         .flatten();
-                    openbitfun_agent_runtime::scheduler::result_delivery::accepts_quiet_model_end(
+                    obf_agent_runtime::host::scheduler::result_delivery::accepts_quiet_model_end(
                         delivery.as_ref(),
                         false,
                         false,
@@ -5569,7 +5569,7 @@ impl ExecutionEngine {
                     finalize_request_context.minimum_non_image_input_tokens = pressure.total_tokens;
                 }
                 let (reply, chosen_usage) =
-                    openbitfun_agent_runtime::turn_execution::finalize_turn(|| async {
+                    obf_agent_runtime::host::turn_execution::finalize_turn(|| async {
                         let result = self
                             .run_finalize_round(FinalizeRoundInput {
                                 permission_constraints: tool_policy.permission_constraints.clone(),
@@ -5602,7 +5602,7 @@ impl ExecutionEngine {
                 used_local_final_response_synthesis = reply.is_none();
                 has_final_response = reply.is_some();
                 let msg = reply.unwrap_or_else(|| Message::assistant(
-                    openbitfun_agent_runtime::turn_execution::build_local_final_response_message(reason)
+                    obf_agent_runtime::host::turn_execution::build_local_final_response_message(reason)
                 ).with_turn_id(context.dialog_turn_id.clone()));
                 if has_final_response {
                     let finalize_cache_anchor_messages = Self::build_finalize_cache_anchor_messages(
@@ -8277,12 +8277,12 @@ mod tests {
     #[test]
     fn partial_continuation_allowed_for_stream_stall_reasons() {
         assert!(
-            openbitfun_agent_runtime::turn_execution::should_continue_after_partial_response(
+            obf_agent_runtime::host::turn_execution::should_continue_after_partial_response(
                 "Stream processor watchdog timeout (no data received for 45 seconds)"
             )
         );
         assert!(
-            openbitfun_agent_runtime::turn_execution::should_continue_after_partial_response(
+            obf_agent_runtime::host::turn_execution::should_continue_after_partial_response(
                 "Stream processing error: SSE stream error"
             )
         );
@@ -8291,12 +8291,12 @@ mod tests {
     #[test]
     fn partial_continuation_skipped_for_user_cancellation() {
         assert!(
-            !openbitfun_agent_runtime::turn_execution::should_continue_after_partial_response(
+            !obf_agent_runtime::host::turn_execution::should_continue_after_partial_response(
                 "Stream processing cancelled after partial output"
             )
         );
         assert!(
-            !openbitfun_agent_runtime::turn_execution::should_continue_after_partial_response(
+            !obf_agent_runtime::host::turn_execution::should_continue_after_partial_response(
                 "Stream processing cancelled"
             )
         );
@@ -8361,19 +8361,19 @@ mod tests {
     #[test]
     fn local_final_response_message_mentions_reason() {
         assert!(
-            openbitfun_agent_runtime::turn_execution::build_local_final_response_message(
+            obf_agent_runtime::host::turn_execution::build_local_final_response_message(
                 "repeated_tool_failures"
             )
             .contains("repeated tool failures")
         );
         assert!(
-            openbitfun_agent_runtime::turn_execution::build_local_final_response_message(
+            obf_agent_runtime::host::turn_execution::build_local_final_response_message(
                 "max_rounds"
             )
             .contains("round limit")
         );
         assert!(
-            !openbitfun_agent_runtime::turn_execution::build_local_final_response_message(
+            !obf_agent_runtime::host::turn_execution::build_local_final_response_message(
                 "max_rounds"
             )
             .contains("finalize mode")
@@ -8475,7 +8475,7 @@ mod tests {
     fn periodic_loop_detector_ignores_short_windows() {
         let signatures: Vec<String> = vec!["A".to_string(), "B".to_string(), "A".to_string()];
         assert!(
-            !openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            !obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 3
             )
@@ -8486,7 +8486,7 @@ mod tests {
     fn periodic_loop_detector_catches_consecutive_identical_window() {
         let signatures: Vec<String> = std::iter::repeat_n("A".to_string(), 6).collect();
         assert!(
-            openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 3
             )
@@ -8503,7 +8503,7 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         assert!(
-            openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 3
             )
@@ -8518,7 +8518,7 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         assert!(
-            openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 3
             )
@@ -8534,7 +8534,7 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         assert!(
-            !openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            !obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 3
             )
@@ -8550,7 +8550,7 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         assert!(
-            !openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            !obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 3
             )
@@ -8566,7 +8566,7 @@ mod tests {
             .map(|s| (*s).to_string())
             .collect();
         assert!(
-            openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 3
             )
@@ -8579,7 +8579,7 @@ mod tests {
         // A two-round window of identical signatures with threshold 0 should
         // still register as a loop (threshold is clamped to 1, window = 2).
         assert!(
-            openbitfun_agent_runtime::turn_execution::is_periodic_tool_signature_loop(
+            obf_agent_runtime::host::turn_execution::is_periodic_tool_signature_loop(
                 &signatures,
                 0
             )

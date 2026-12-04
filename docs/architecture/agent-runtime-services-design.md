@@ -14,12 +14,12 @@ Shared Agent Runtime 与 Plugin Host 的进程关系见
 [`agent-runtime-deployment-design.md`](agent-runtime-deployment-design.md)。
 
 本文中的接口片段只说明依赖方向和职责，不自动构成当前 API 或实施承诺。当前接口名称、字段和消费方以代码为准；
-新增公共类型前必须有真实生产调用方、版本边界和验证路径。现有 `agent-runtime::sdk` 是
+新增公共类型前必须有真实生产调用方、版本边界和验证路径。现有 `obf_agent_runtime::host` 是
 Rust Runtime SDK（当前 preview），不是公开 Python/TypeScript OpenBitFun Agent SDK。CLI、ACP、
 Desktop 仍复用 `openbitfun-core` 的兼容 owner；只有 Desktop 与本机兼容 Server Host 选择 `product-full`。CLI 与 CLI 托管的 ACP server 已消费各自的产品组装结果；
 Desktop 主交互只消费由现有 Core 归属模块构造的少量应用接口，尚未组装完整 Desktop profile。桌面、CLI 和 SDK Host 的生产入口通过 `assemble_agentic_system` 装配同一套执行器。每个运行实例拥有一个调度器、一套会话状态和一条引擎事件队列。执行层的 `scheduler` 持有轮次队列、在途执行租约和精确到轮次的结算状态，定向取消与出队共用会话操作锁。`session` 持有会话驻留名额、写者租约和存储绑定。Core 注入磁盘存取、工作区路径规范化和运行时缓存清理，并沿用原会话文件与写锁。SDK Host 及需要完整产品装配的进程内调用方通过 `product_runtime::embedded::EmbeddedAgentRuntime` 使用这套能力。
 
-独立 Rust 应用可通过 `openbitfun-agent` 的 `local` feature 显式提供模型配置、工作区和数据目录。两种装配共用执行层的轮次驱动、模型尝试与流处理、工具批次执行、权限邮箱、会话驻留与写锁，以及消息快照和轮次记录的读写。基础装配提供本地文本 Read；产品组装继续提供工具目录、上下文压缩、模型路由和 Hook 策略。导出和跨进程接管会话的操作见 [Rust SDK 接入说明](../../sdk/rust/README.md)。
+独立 Rust 应用可通过 crates.io 的 `obf-agent-runtime` 显式提供模型配置、工作区和数据目录。两种装配共用执行层的轮次驱动、模型尝试与流处理、工具批次执行、权限邮箱、会话驻留与写锁，以及消息快照和轮次记录的读写。基础装配提供本地文本 Read；产品组装继续提供工具目录、上下文压缩、模型路由和 Hook 策略。安装和跨进程接管会话的操作见 [Rust SDK 接入说明](../../sdk/rust/README.md)。
 
 ACP 的完整持久化历史、模型/模式目录与提供方配置、MCP、客户端路径与
 Desktop 的其余入口仍保留明确的兼容边界，活动会话的模型/模式写入已通过 Agent Runtime API 回到 Core owner。
@@ -43,7 +43,7 @@ Desktop 的其余入口仍保留明确的兼容边界，活动会话的模型/�
 
 ### 1.1 Rust Runtime SDK（当前 preview）与公开 Agent SDK
 
-当前 `agent-runtime::sdk` 是低层 **Rust Runtime SDK**，成熟度为 preview：它通过 Rust 类型化端口服务 Desktop、CLI、
+当前 `obf_agent_runtime::host` 是低层 **Rust Runtime SDK**，成熟度为 preview：它通过 Rust 类型化端口服务 Desktop、CLI、
 ACP 等现有入口，也可用于受控 Rust 嵌入。它不是 Python/TypeScript **OpenBitFun Agent SDK**。两者调用同一个
 Agent Runtime，不形成两套 Agent loop。
 
@@ -400,7 +400,7 @@ pub trait SecurityDecisionPort: Send + Sync {
 
 ### 3.1 Agent Runtime / Agent Runtime API
 
-目标归属 crate：`openbitfun-agent-runtime`。
+共享内核由独立 SDK 仓库维护。产品通过工作区依赖 `obf-agent-runtime` 引用 crates.io 发布版本，宿主实现使用 `obf_agent_runtime::host`。
 
 目标职责：
 
@@ -480,7 +480,7 @@ model-round cancellation token、结构化 AgentInput 或更复杂的事件游�
 
 兼容边界：
 
-- `openbitfun-agent-runtime` 只能依赖稳定接口、工具运行时、运行时服务接口和注入的提供方。
+- `obf-agent-runtime` 只能依赖稳定接口、工具运行时、运行时服务接口和注入的提供方。
 - 权限规划按纯决策与产品编排分层：
   - Agent Runtime 持有 `PermissionIntent` 的策略、约束层与记忆授权判定；
   - Core 产品管线持有 workspace/remote scope 投影、平台大小写事实、grant store IO、native Hook 顺序、
@@ -496,7 +496,7 @@ model-round cancellation token、结构化 AgentInput 或更复杂的事件游�
 建议内部模块：
 
 ```text
-openbitfun-agent-runtime
+obf-agent-runtime
   lib.rs
   runtime.rs            # AgentRuntime 公共接口
   config.rs             # RuntimeConfig
@@ -1133,7 +1133,7 @@ Product 测试：
 
 已经成立：
 
-- `openbitfun-agent-runtime` 不依赖 `openbitfun-core`，Rust Runtime SDK 已有最小测试保护。
+- `obf-agent-runtime` 不依赖 `openbitfun-core`，Rust Runtime SDK 已有最小测试保护。
 - `openbitfun-runtime-services` 提供类型化服务注入；工具 contracts、provider groups 与 execution 已分层。
 - `openbitfun-agent-workflows` 已接管 DeepResearch 的无 I/O 报告后处理；没有建立通用工作流 registry 或第二套执行引擎。
 - `openbitfun-core` 可继续作为 `product-full` 兼容接口，避免迁移期间一次性重写入口。

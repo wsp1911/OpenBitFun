@@ -367,7 +367,7 @@ async fn desired_file_content(
 #[cfg(test)]
 mod tests {
     use super::BUILTIN_SKILLS_DIR;
-    use openbitfun_agent_runtime::skills::{SkillData, SkillLocation};
+    use obf_agent_runtime::host::skills::{SkillData, SkillLocation};
 
     #[tokio::test]
     async fn installation_reuses_a_complete_manifest_without_rewriting_the_bundle() {
@@ -432,7 +432,7 @@ mod tests {
 
     #[test]
     fn custom_agent_skill_embeds_parseable_templates() {
-        use openbitfun_agent_runtime::custom_agent::{
+        use obf_agent_runtime::host::custom_agent::{
             custom_agent_read_markdown_str, default_custom_agent_tools,
             default_custom_agent_user_context_policy, CustomAgentKind, CustomAgentLevel,
             CUSTOM_AGENT_SCHEMA_VERSION,

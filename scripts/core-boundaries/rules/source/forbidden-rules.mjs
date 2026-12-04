@@ -2,8 +2,17 @@
 
 import { agentRuntimeRootPublicModules } from './public-api-rules.mjs';
 
+const allowedRuntimeRootLines = [
+  String.raw`[ \t]*`,
+  String.raw`[ \t]*//!.*`,
+  String.raw`#\[cfg\(feature = "agent-runtime"\)\]`,
+  String.raw`#\[cfg\(all\(not\(feature = "agent-runtime"\), feature = "(?:account-routing|definition-contracts|native-hook-settings|structured-output)"\)\)\]`,
+  'pub mod (?:account_routing|channel_routing|custom_agent|native_hooks|prompt|skills|structured_output);',
+  `pub use obf_agent_runtime::host::(?:${agentRuntimeRootPublicModules.join('|')});`,
+  'pub use obf_agent_runtime::host as (?:runtime|sdk);',
+];
 const agentRuntimeRootUnexpectedLine = new RegExp(
-  `^(?!(?:[ \\t]*|[ \\t]*\\/\\/!.*|[ \\t]*#\\[cfg\\(feature = "(?:agent-runtime|account-routing|deep-research|native-hook-settings|structured-output)"\\)\\][ \\t]*|[ \\t]*#\\[cfg\\(any\\(feature = "agent-runtime", feature = "definition-contracts"\\)\\)\\][ \\t]*|[ \\t]*pub mod (?:${agentRuntimeRootPublicModules.join('|')});[ \\t]*)\\r?$).+$`,
+  String.raw`^(?!(?:${allowedRuntimeRootLines.join('|')})\r?$).+$`,
   'm',
 );
 

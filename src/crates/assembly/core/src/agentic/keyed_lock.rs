@@ -1,3 +1,3 @@
-pub(crate) use openbitfun_agent_runtime::session::keyed_lock::{
+pub(crate) use obf_agent_runtime::host::session::keyed_lock::{
     KeyedAsyncLock, KeyedAsyncLockGuard,
 };

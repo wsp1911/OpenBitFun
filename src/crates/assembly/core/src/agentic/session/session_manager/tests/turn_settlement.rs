@@ -70,7 +70,7 @@ async fn background_delivery_is_bound_to_an_admitted_run_and_survives_completion
         .unwrap()
         .unwrap();
     assert_eq!(admitted.proposal, Some(proposal.clone()));
-    let resolved = openbitfun_agent_runtime::scheduler::result_delivery::resolve_report(
+    let resolved = obf_agent_runtime::host::scheduler::result_delivery::resolve_report(
         admitted,
         true,
         "complete",
@@ -151,7 +151,7 @@ async fn background_delivery_is_bound_to_an_admitted_run_and_survives_completion
     assert_eq!(recovering.execution_generation, 1);
     assert_eq!(recovering.disposition, Disposition::Pending);
     assert!(recovering.resolved_at_ms.is_none());
-    let recovered = openbitfun_agent_runtime::scheduler::result_delivery::resolve_report(
+    let recovered = obf_agent_runtime::host::scheduler::result_delivery::resolve_report(
         recovering,
         true,
         "complete",

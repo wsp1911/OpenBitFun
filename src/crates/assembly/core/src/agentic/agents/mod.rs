@@ -28,14 +28,14 @@ pub use definitions::subagents::{
     SwarmReviewerAgent, SwarmWorkerAgent,
 };
 use indexmap::IndexMap;
-pub use openbitfun_agent_runtime::agents::{
+pub use obf_agent_runtime::host::agents::{
     is_swarm_delegate_agent_type, is_swarm_planner_agent_type, mode_config_profile_label,
     mode_config_profile_member_mode_ids, mode_presentation_rank, resolve_mode_config_profile_id,
     standard_harness_user_context_policy, STANDARD_HARNESS_CONFIG_ID,
     STANDARD_HARNESS_CONFIG_LABEL, STANDARD_HARNESS_CONFIG_MEMBERS,
     STANDARD_HARNESS_PROMPT_TEMPLATE, SWARM_DELEGATE_AGENT_TYPES, SWARM_PLANNER_AGENT_TYPES,
 };
-pub use openbitfun_agent_runtime::custom_agent::{
+pub use obf_agent_runtime::host::custom_agent::{
     custom_agent_model_or_default, custom_agent_review_writable_tools, default_custom_agent_tools,
     default_custom_agent_user_context_policy, CustomAgentKind, CustomAgentLevel,
 };

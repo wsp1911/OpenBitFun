@@ -1,7 +1,7 @@
 //! Scheduled job data types.
 
-use openbitfun_agent_runtime::scheduled_job::DEFAULT_SCHEDULED_JOB_RETRY_DELAY_MS;
-pub use openbitfun_agent_runtime::scheduled_job::{
+use obf_agent_runtime::host::scheduled_job::DEFAULT_SCHEDULED_JOB_RETRY_DELAY_MS;
+pub use obf_agent_runtime::host::scheduled_job::{
     ScheduledJobRunStatus as CronJobRunStatus, ScheduledJobRuntimeState as CronJobState,
 };
 use openbitfun_core_types::SessionExecutionTarget;

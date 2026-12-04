@@ -575,7 +575,7 @@ pub async fn miniapp_agent_run(
     );
     if request.peer_device_control {
         submission_plan.metadata[
-            openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY
+            obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY
         ] = serde_json::Value::Bool(true);
     }
 

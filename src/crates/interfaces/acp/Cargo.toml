@@ -20,8 +20,7 @@ client = [
 ]
 server = [
     "dep:openbitfun-agent-tools",
-    "dep:openbitfun-agent-runtime",
-    "openbitfun-agent-runtime/agent-runtime",
+    "dep:obf-agent-runtime",
     "dep:openbitfun-core-types",
     "dep:openbitfun-core",
     "dep:sha2",
@@ -44,7 +43,7 @@ name = "openbitfun_acp"
 
 [dependencies]
 openbitfun-core = { path = "../../assembly/core", optional = true }
-openbitfun-agent-runtime = { path = "../../execution/agent-runtime", optional = true }
+obf-agent-runtime = { workspace = true, optional = true }
 openbitfun-agent-tools = { path = "../../execution/tool-contracts", optional = true }
 openbitfun-events = { path = "../../contracts/events" }
 openbitfun-core-types = { path = "../../contracts/core-types", optional = true }

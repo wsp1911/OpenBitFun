@@ -49,8 +49,8 @@ impl SessionMessageTool {
     }
 
     fn forwarded_user_input_metadata(context: &ToolUseContext) -> serde_json::Map<String, Value> {
-        use openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
-        use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+        use obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
+        use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
 
         let mut metadata = serde_json::Map::new();
         if let Some(value @ (Value::Bool(_) | Value::String(_))) =
@@ -1000,7 +1000,7 @@ mod tests {
 
     #[test]
     fn desktop_cards_session_message_preserves_peer_origin() {
-        use openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
+        use obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
         let mut context = empty_context();
         assert!(!SessionMessageTool::forwarded_user_input_metadata(&context)
             .contains_key(TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY));
@@ -1017,7 +1017,7 @@ mod tests {
 
     #[test]
     fn session_message_forwards_noninteractive_user_input_fact() {
-        use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+        use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
 
         let mut context = empty_context();
         context.custom_data.insert(

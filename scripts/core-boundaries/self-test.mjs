@@ -438,6 +438,7 @@ export function runManifestParserSelfTest({
       servicesCoreManifest,
       'local-storage',
       [
+        'dep:obf-agent-runtime',
         'dep:openbitfun-core-types',
         'dep:openbitfun-events',
         'dep:chrono',
@@ -614,8 +615,7 @@ export function runManifestParserSelfTest({
       'server',
       [
         'dep:openbitfun-agent-tools',
-        'dep:openbitfun-agent-runtime',
-        'openbitfun-agent-runtime/agent-runtime',
+        'dep:obf-agent-runtime',
         'dep:openbitfun-core-types',
         'dep:openbitfun-core',
         'dep:sha2',
@@ -2653,8 +2653,8 @@ export function runManifestParserSelfTest({
         'RuntimeServiceMarkerPort',
         'RuntimeServicesProvider',
         'RuntimeServicesRegistry',
-        'CapabilityMismatch',
-        'require_capability',
+        'RuntimeServicesError',
+        'obf_agent_runtime::host::services',
       ],
     },
     {
@@ -3248,7 +3248,7 @@ export function runManifestParserSelfTest({
     },
     {
       path: 'src/crates/assembly/core/src/agentic/coordination/state_manager.rs',
-      contracts: ['pub use openbitfun_agent_runtime::session_state_manager::SessionStateManager'],
+      contracts: ['pub use obf_agent_runtime::host::session_state_manager::SessionStateManager'],
     },
     {
       path: 'src/crates/execution/agent-runtime/src/event_router.rs',
@@ -3340,17 +3340,17 @@ export function runManifestParserSelfTest({
     },
     {
       path: 'src/crates/assembly/core/src/agentic/execution/types.rs',
-      contracts: ['openbitfun_agent_runtime::events::FinishReason'],
+      contracts: ['obf_agent_runtime::host::events::FinishReason'],
     },
     {
       path: 'src/crates/assembly/core/src/agentic/events/types.rs',
       contracts: [
-        'openbitfun_agent_runtime::session_state::session_state_label_for_state',
+        'obf_agent_runtime::host::session_state::session_state_label_for_state',
       ],
     },
     {
       path: 'src/crates/assembly/core/src/agentic/agents/prompt_builder/user_context.rs',
-      contracts: ['openbitfun_agent_runtime::prompt'],
+      contracts: ['obf_agent_runtime::host::prompt'],
     },
     {
       path: 'src/crates/assembly/core/src/agentic/subagent_runtime/mod.rs',
@@ -3675,7 +3675,7 @@ export function runManifestParserSelfTest({
         'RemoteControlStatePort',
         'generic attachments',
         'DialogTriggerSource',
-        'openbitfun_agent_runtime::subagent_task::subagent_task_completion_result',
+        'obf_agent_runtime::host::subagent_task::subagent_task_completion_result',
       ],
     },
     {
@@ -3704,7 +3704,7 @@ export function runManifestParserSelfTest({
     {
       path: 'src/crates/assembly/core/src/agentic/round_preempt.rs',
       contracts: [
-        'openbitfun_agent_runtime',
+        'obf_agent_runtime',
         'openbitfun_runtime_ports',
         'DialogRoundInjectionSource',
         'RoundInjection',
@@ -4387,7 +4387,7 @@ export function runManifestParserSelfTest({
       path: 'src/crates/assembly/core/src/agentic/tools/implementations/agent_collaboration/execution.rs',
       contracts: [
         'deep_review_task_adapter::deep_review_retry_guidance',
-        'openbitfun_agent_runtime::subagent_task::subagent_task_completion_result',
+        'obf_agent_runtime::host::subagent_task::subagent_task_completion_result',
         'DeepReviewProviderCapacityRetryRuntime::default',
         'DeepReviewProviderCapacityRetryDecision::WaitForCapacity',
       ],

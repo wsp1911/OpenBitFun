@@ -14,7 +14,7 @@ use crate::api::app_state::AppState;
 use crate::host::{HostHandle, State};
 use crate::runtime::DesktopRuntimeContext;
 use log::{error, warn};
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentDialogTurnExecution, AgentDialogTurnRequest, AgentSubmissionSource,
     AgentTurnCancellationRequest, AgentTurnInterruptionRequest,
 };

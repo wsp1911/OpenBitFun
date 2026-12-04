@@ -1653,7 +1653,7 @@ mod tests {
     }
     #[tokio::test]
     async fn command_permission_preflight_matches_nodes_and_protects_file_targets() {
-        use openbitfun_agent_runtime::permission::{plan_permission_intents, PermissionIntentPlan};
+        use obf_agent_runtime::host::permission::{plan_permission_intents, PermissionIntentPlan};
         use openbitfun_runtime_ports::{
             PermissionEffect, PermissionPolicyPreset, PermissionResourceCaseSensitivity,
             PermissionRule, ResolvedPermissionPolicy,
@@ -1729,7 +1729,7 @@ mod tests {
     #[tokio::test]
     #[cfg(unix)]
     async fn command_permission_read_pipeline_regressions_use_only_default_policy() {
-        use openbitfun_agent_runtime::permission::{plan_permission_intents, PermissionIntentPlan};
+        use obf_agent_runtime::host::permission::{plan_permission_intents, PermissionIntentPlan};
         use openbitfun_runtime_ports::{
             PermissionEffect, PermissionPolicyPreset, PermissionResourceCaseSensitivity,
             PermissionRule, ResolvedPermissionPolicy,
@@ -1792,7 +1792,7 @@ mod tests {
     #[cfg(unix)]
     #[tokio::test]
     async fn command_permission_glob_keeps_symlink_targets_protected() {
-        use openbitfun_agent_runtime::permission::{plan_permission_intents, PermissionIntentPlan};
+        use obf_agent_runtime::host::permission::{plan_permission_intents, PermissionIntentPlan};
         use openbitfun_runtime_ports::{
             PermissionPolicyPreset, PermissionResourceCaseSensitivity, ResolvedPermissionPolicy,
         };

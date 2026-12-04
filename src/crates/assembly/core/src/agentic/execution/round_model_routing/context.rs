@@ -11,13 +11,13 @@ use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use crate::util::types::Message as AIMessage;
 use log::warn;
 #[cfg(test)]
-use openbitfun_agent_runtime::router_context::Utf8ByteBudget;
-use openbitfun_agent_runtime::router_context::{
+use obf_agent_runtime::host::router_context::Utf8ByteBudget;
+use obf_agent_runtime::host::router_context::{
     CachedRouterTokenCounter, EstimatedRouterTokens, PreparedRouterContext,
     RouterCompressionRecord, RouterContextState, RouterEntryKind, RouterInputBudget,
     RouterSummaryBudget, RouterSummaryWork, RouterTokenCounter,
 };
-use openbitfun_agent_runtime::router_summary_queue::{RouterSummaryQueue, RouterSummaryUpdate};
+use obf_agent_runtime::host::router_summary_queue::{RouterSummaryQueue, RouterSummaryUpdate};
 use openbitfun_agent_tools::effective_tool_invocation;
 use openbitfun_ai_adapters::local_tokenizer::LocalTokenizer;
 use openbitfun_ai_adapters::{types::GeminiResponse, AIClient};
@@ -688,7 +688,7 @@ impl RoundRouterContext {
 
     pub(in crate::agentic::execution) fn token_metrics(
         &self,
-    ) -> openbitfun_agent_runtime::router_context::RouterTokenMetrics {
+    ) -> obf_agent_runtime::host::router_context::RouterTokenMetrics {
         self.factory.counter.metrics()
     }
 

@@ -111,7 +111,7 @@ impl Agent for ClawMode {
 mod tests {
     use super::ClawMode;
     use crate::agentic::agents::{Agent, PromptBuilderContext};
-    use openbitfun_agent_runtime::prompt::UserContextSection;
+    use obf_agent_runtime::host::prompt::UserContextSection;
 
     #[test]
     fn claw_mode_excludes_creation_only_tools_from_defaults() {

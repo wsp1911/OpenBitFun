@@ -8,7 +8,7 @@
 //! host queue, and an idle session simply starts a turn.
 use super::*;
 use crate::agentic::session_policy::{resolve_user_message_route, UserMessageRoute};
-use openbitfun_agent_runtime::sdk::{AgentRuntime, RuntimeError};
+use obf_agent_runtime::host::{AgentRuntime, RuntimeError};
 use openbitfun_config_contracts::ChatInputSendDuringTurn;
 use openbitfun_runtime_ports::{DialogQueueSnapshot, DialogQueueStatus};
 

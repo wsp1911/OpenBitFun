@@ -15,7 +15,7 @@ use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use admission::RouterAdmission;
 use context::{RoundRouterContext, RouterContextConfig, RouterContextFactory};
 use log::{debug, info, warn};
-use openbitfun_agent_runtime::router_context::PreparedRouterContext;
+use obf_agent_runtime::host::router_context::PreparedRouterContext;
 use openbitfun_ai_adapters::round_router::{
     RouterClientError, RouterHttpClient, RouterPrediction, RouterProtocol,
 };
@@ -744,7 +744,7 @@ mod tests {
     #[tokio::test]
     async fn classifier_receives_only_complete_history_and_resumes_after_summary() {
         use super::{HttpRoundModelRouter, HttpRoundModelRouterConfig};
-        use openbitfun_agent_runtime::router_context::{
+        use obf_agent_runtime::host::router_context::{
             RouterContextState, RouterEntryKind, Utf8ByteBudget,
         };
         use serde_json::{json, Value};

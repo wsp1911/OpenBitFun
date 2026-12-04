@@ -20,7 +20,7 @@ use crate::native_hooks::{self, NativeHookSessionFacts};
 use crate::util::elapsed_ms_u64;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use log::{debug, error, info, warn};
-use openbitfun_agent_runtime::permission::{
+use obf_agent_runtime::host::permission::{
     plan_permission_intents, PendingPermissionReceiver, PermissionIntentPlan,
     PermissionRequestManager, PermissionWaitOutcome,
 };
@@ -4283,7 +4283,7 @@ mod tests {
 
     #[cfg(unix)]
     struct HookActivatingTestTool {
-        skill: openbitfun_agent_runtime::skills::SkillData,
+        skill: obf_agent_runtime::host::skills::SkillData,
     }
 
     #[cfg(unix)]
@@ -4325,8 +4325,8 @@ mod tests {
     }
 
     #[cfg(unix)]
-    fn test_skill_hooks(command: &str) -> openbitfun_agent_runtime::skills::SkillData {
-        use openbitfun_agent_runtime::skills::{SkillData, SkillLocation};
+    fn test_skill_hooks(command: &str) -> obf_agent_runtime::host::skills::SkillData {
+        use obf_agent_runtime::host::skills::{SkillData, SkillLocation};
         let mut skill = SkillData::from_markdown_for_source_slot(
             "/skills/test".into(),
             "---\nname: test\ndescription: Test skill\n---\nTest",
@@ -4336,7 +4336,7 @@ mod tests {
         )
         .unwrap();
         skill.key = "user::claude::test".into();
-        skill.hooks=Some(openbitfun_agent_runtime::skills::SkillHooks::from_yaml(&serde_yaml::to_value(json!({"PreToolUse":[{"matcher":"Capture","hooks":[{"type":"command","command":command}]}]})).unwrap()).unwrap());
+        skill.hooks=Some(obf_agent_runtime::host::skills::SkillHooks::from_yaml(&serde_yaml::to_value(json!({"PreToolUse":[{"matcher":"Capture","hooks":[{"type":"command","command":command}]}]})).unwrap()).unwrap());
         skill
     }
 
@@ -4504,7 +4504,7 @@ mod tests {
             "permission_denied"
         );
         assert!(manager.pending_requests().is_empty());
-        let veto = openbitfun_agent_runtime::skills::SkillHooks::from_yaml(&serde_yaml::from_str("PermissionRequest: [{matcher: Capture, hooks: [{type: command, command: 'echo approval-veto >&2; exit 2'}]}]").unwrap()).unwrap();
+        let veto = obf_agent_runtime::host::skills::SkillHooks::from_yaml(&serde_yaml::from_str("PermissionRequest: [{matcher: Capture, hooks: [{type: command, command: 'echo approval-veto >&2; exit 2'}]}]").unwrap()).unwrap();
         native_hooks::runtime_hook_registry()
             .register_session_skill(
                 &context.session_id,
@@ -5396,7 +5396,7 @@ mod tests {
         use crate::agentic::tools::implementations::{
             DesktopCardTool, PageDeployTool, PageManageTool, PagePublishTool,
         };
-        use openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY;
+        use obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY;
         use openbitfun_runtime_ports::PermissionMode;
 
         let tools: Vec<(Box<dyn Tool>, serde_json::Value)> = vec![

@@ -45,7 +45,7 @@ use crate::agentic::session::session_store_port::CoreSessionStorePort;
 use crate::agentic::session::SessionManager;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use log::{debug, info, warn};
-use openbitfun_agent_runtime::scheduler::execution::{CancellationEffects, DialogExecution};
+use obf_agent_runtime::host::scheduler::execution::{CancellationEffects, DialogExecution};
 use openbitfun_runtime_ports::{ThreadGoal, MAX_THREAD_GOAL_AUTO_CONTINUATIONS};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering as AtomicOrdering};
@@ -57,7 +57,7 @@ use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
 
-use openbitfun_agent_runtime::scheduler::{
+use obf_agent_runtime::host::scheduler::{
     build_thread_goal_objective_updated_delivery_plan, build_thread_goal_resumed_delivery_plan,
     resolve_agent_session_reply_action, resolve_background_delivery_action,
     resolve_background_delivery_injection, resolve_dialog_start_route,
@@ -512,7 +512,7 @@ impl DialogScheduler {
 
     pub(super) fn goal_abort_flags(
         &self,
-    ) -> &openbitfun_agent_runtime::scheduler::SessionAbortFlags {
+    ) -> &obf_agent_runtime::host::scheduler::SessionAbortFlags {
         &self.execution.goal_continuation_abort
     }
 

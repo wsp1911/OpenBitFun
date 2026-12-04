@@ -102,6 +102,8 @@ undocumented_unsafe_blocks = "warn"
 
 # Shared dependency versions to keep all crates aligned
 [workspace.dependencies]
+obf-agent-core = "0.1.0"
+obf-agent-runtime = { version = "0.1.1", default-features = false }
 pkg-config = "0.3"
 x11rb = { version = "0.13", default-features = false }
 # Async runtime

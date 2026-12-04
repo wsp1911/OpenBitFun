@@ -8,7 +8,7 @@ use agent_client_protocol::schema::{
 use agent_client_protocol::{Client, ConnectionTo, Error, Result};
 use chrono::{DateTime, Utc};
 use dashmap::mapref::entry::Entry;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentSessionCreateRequest, AgentSessionDeleteRequest, AgentSessionListRequest,
     AgentSessionModeUpdateRequest, SessionStoragePathRequest,
 };
@@ -105,8 +105,8 @@ impl OpenBitFunAcpRuntime {
             Err(error) => {
                 let core_cleanup_required = matches!(
                     &error,
-                    openbitfun_agent_runtime::sdk::RuntimeError::Port(port_error)
-                        if port_error.kind == openbitfun_agent_runtime::sdk::PortErrorKind::CleanupRequired
+                    obf_agent_runtime::host::RuntimeError::Port(port_error)
+                        if port_error.kind == obf_agent_runtime::host::PortErrorKind::CleanupRequired
                 );
                 let mcp_cleaned = self.release_mcp_servers(&mcp_server_ids).await.is_ok();
                 let core_cleaned = if core_cleanup_required {

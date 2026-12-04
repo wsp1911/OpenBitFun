@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use openbitfun_agent_runtime::sdk::{PermissionReply, PermissionRequest};
+use obf_agent_runtime::host::{PermissionReply, PermissionRequest};
 use openbitfun_core::AIModelCatalog;
 
 // The wire contract (version, capability names, attachment shape and

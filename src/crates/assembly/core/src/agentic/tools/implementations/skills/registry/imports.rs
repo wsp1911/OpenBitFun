@@ -1,6 +1,6 @@
 //! Native Skill copy provenance and publication, owned alongside registry filesystem IO.
 use super::*;
-use openbitfun_agent_runtime::skills::SkillImportOrigin;
+use obf_agent_runtime::host::skills::SkillImportOrigin;
 use sha2::{Digest, Sha256};
 
 pub const IMPORT_MARKER: &str = ".openbitfun-import.json";

@@ -13,7 +13,7 @@
 //! constructs the [`OpenBitFunAppRuntime`] and wraps it in a [`OpenBitFunAppServer`]
 //! (cheap `Clone` via the inner `Arc`); `serve` runs once per WS connection.
 
-use openbitfun_agent_runtime::sdk::{AgentEventSource, AgentRuntime};
+use obf_agent_runtime::host::{AgentEventSource, AgentRuntime};
 use openbitfun_app_server::{OpenBitFunAppRuntime, OpenBitFunAppServer};
 use std::sync::Arc;
 

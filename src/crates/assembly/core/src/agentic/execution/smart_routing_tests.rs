@@ -8,7 +8,7 @@ use crate::infrastructure::ai::account_client_source::{
 };
 use crate::infrastructure::ai::channel_client_source::PreparedChannel;
 use crate::infrastructure::ai::AIClient;
-use openbitfun_agent_runtime::account_routing::AccountPolicy;
+use obf_agent_runtime::host::account_routing::AccountPolicy;
 use openbitfun_core_types::{Message as AIMessage, ModelAccountOrigin};
 use std::sync::{
     atomic::{AtomicUsize, Ordering},

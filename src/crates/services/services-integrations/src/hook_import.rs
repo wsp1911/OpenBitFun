@@ -1,6 +1,6 @@
 //! Product-owned persistence for imported command Hook snapshots.
 
-use openbitfun_agent_runtime::native_hooks::{
+use obf_agent_runtime::host::native_hooks::{
     AgentHookScope, AgentHookSettings, AgentHookSettingsLayer, MAX_HOOKS_FILE_BYTES,
 };
 use openbitfun_product_domains::external_hook_catalog::{

@@ -35,17 +35,17 @@ use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 #[cfg(feature = "git")]
 use log::warn;
 #[cfg(feature = "git")]
-use openbitfun_agent_runtime::checkpoint::GitStatusCheckpointFacts;
-use openbitfun_agent_runtime::checkpoint::{
+use obf_agent_runtime::host::checkpoint::GitStatusCheckpointFacts;
+use obf_agent_runtime::host::checkpoint::{
     build_light_checkpoint as build_runtime_light_checkpoint, LightCheckpointWorkspaceFacts,
 };
-use openbitfun_agent_runtime::permission::{
+use obf_agent_runtime::host::permission::{
     AUTO_APPROVE_ASK_CONTEXT_KEY, PERMISSION_MODE_CONTEXT_KEY,
 };
-use openbitfun_agent_runtime::remote_file_delivery::{
+use obf_agent_runtime::host::remote_file_delivery::{
     TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY, TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY,
 };
-use openbitfun_agent_runtime::user_questions::{
+use obf_agent_runtime::host::user_questions::{
     UserQuestionController, USER_INPUT_AVAILABLE_CONTEXT_KEY, USER_INPUT_MODEL_ROUND_CONTEXT_KEY,
     USER_INPUT_PARENT_CONTEXT_KEY,
 };
@@ -510,7 +510,7 @@ fn build_tool_context_custom_data(context: &ToolExecutionContext) -> HashMap<Str
         );
     }
     for key in [
-        openbitfun_agent_runtime::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY,
+        obf_agent_runtime::host::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY,
         USER_INPUT_AVAILABLE_CONTEXT_KEY,
         AUTO_APPROVE_ASK_CONTEXT_KEY,
         TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY,
@@ -1694,7 +1694,7 @@ mod context_builder_tests {
 
     #[test]
     fn desktop_cards_listing_context_preserves_control_origin_booleans() {
-        use openbitfun_agent_runtime::remote_file_delivery::{
+        use obf_agent_runtime::host::remote_file_delivery::{
             TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY, TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY,
         };
         for key in [
@@ -1774,9 +1774,9 @@ mod task_context_tests {
         SubagentParentInfo, ToolExecutionContext, ToolExecutionOptions, ToolTask,
     };
     use crate::agentic::tools::ToolRuntimeRestrictions;
-    use openbitfun_agent_runtime::permission::AUTO_APPROVE_ASK_CONTEXT_KEY;
-    use openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY;
-    use openbitfun_agent_runtime::user_questions::{
+    use obf_agent_runtime::host::permission::AUTO_APPROVE_ASK_CONTEXT_KEY;
+    use obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY;
+    use obf_agent_runtime::host::user_questions::{
         USER_INPUT_AVAILABLE_CONTEXT_KEY, USER_INPUT_MODEL_ROUND_CONTEXT_KEY,
     };
     use openbitfun_agent_tools::LoadedDeferredToolSpec;
@@ -1917,7 +1917,7 @@ mod task_context_tests {
         let mut task = task_with_context_vars();
         task.context.subagent_parent_info = None;
         task.context.permission_delegation =
-            Some(openbitfun_agent_runtime::sdk::PermissionDelegationContext {
+            Some(obf_agent_runtime::host::PermissionDelegationContext {
                 parent_session_id: "restored-parent".into(),
                 parent_dialog_turn_id: None,
                 parent_tool_call_id: "parent-tool".into(),
@@ -1926,7 +1926,7 @@ mod task_context_tests {
         let context = build_tool_use_context_for_task(&task, None, CancellationToken::new());
         assert_eq!(
             context.custom_data
-                [openbitfun_agent_runtime::user_questions::USER_INPUT_PARENT_CONTEXT_KEY],
+                [obf_agent_runtime::host::user_questions::USER_INPUT_PARENT_CONTEXT_KEY],
             json!({
                 "session_id": "restored-parent", "dialog_turn_id": null,
             })
@@ -1935,7 +1935,7 @@ mod task_context_tests {
 
     #[test]
     fn desktop_cards_tool_context_keeps_turn_scoped_peer_origin() {
-        use openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
+        use obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
         for origin in [None, Some("true"), Some("false")] {
             let mut task = task_with_context_vars();
             if let Some(origin) = origin {
@@ -2038,7 +2038,7 @@ mod task_context_tests {
         );
         assert_eq!(
             context.custom_data
-                [openbitfun_agent_runtime::user_questions::USER_INPUT_PARENT_CONTEXT_KEY],
+                [obf_agent_runtime::host::user_questions::USER_INPUT_PARENT_CONTEXT_KEY],
             json!({
                 "session_id": "parent_session", "dialog_turn_id": "parent_turn"
             })

@@ -42,12 +42,12 @@ use crate::util::types::ToolDefinition;
 use log::{debug, error, info, warn};
 mod native_tool_recovery;
 pub(crate) use native_tool_recovery::RESUMING_NATIVE_TOOL_TURN;
-pub(super) use openbitfun_agent_runtime::model_round::ModelRoundLifecycle;
-use openbitfun_agent_runtime::model_round::{
+pub(super) use obf_agent_runtime::host::model_round::ModelRoundLifecycle;
+use obf_agent_runtime::host::model_round::{
     run_model_attempt, run_round_tools, ModelAttempt, ModelAttempts, StreamDisposition,
     StreamObservation,
 };
-use openbitfun_agent_runtime::turn_cancellation::DialogTurnCancellationTokenStore;
+use obf_agent_runtime::host::turn_cancellation::DialogTurnCancellationTokenStore;
 use openbitfun_agent_tools::{parse_call_deferred_tool_input, CALL_DEFERRED_TOOL_NAME};
 use openbitfun_ai_adapters::{
     ModelExchangeRequestTraceHandle, ModelExchangeResponseTrace, ModelExchangeTraceConfig,
@@ -246,7 +246,7 @@ impl RoundExecutor {
         if !source.automatic() {
             return Ok(None);
         }
-        if !openbitfun_agent_runtime::channel_routing::may_switch_channel(
+        if !obf_agent_runtime::host::channel_routing::may_switch_channel(
             category,
             remaining_attempts,
             effective_output,
@@ -255,7 +255,7 @@ impl RoundExecutor {
         ) {
             return Ok(None);
         }
-        let until = openbitfun_agent_runtime::account_routing::cooldown_deadline(
+        let until = obf_agent_runtime::host::account_routing::cooldown_deadline(
             category,
             chrono::Utc::now().timestamp(),
             retry_after_ms,
@@ -333,14 +333,14 @@ impl RoundExecutor {
         cancel: &CancellationToken,
     ) -> OpenBitFunResult<Option<crate::infrastructure::ai::account_client_source::AccountClient>>
     {
-        use openbitfun_agent_runtime::account_routing::{admit_account_switch, SwitchBoundary};
+        use obf_agent_runtime::host::account_routing::{admit_account_switch, SwitchBoundary};
         let (Some(source), Some(current)) = (source, current) else {
             return Ok(None);
         };
         if !cancel.is_cancelled() {
             if let (Some(revision), Some(until)) = (
                 credential_revision,
-                openbitfun_agent_runtime::account_routing::cooldown_deadline(
+                obf_agent_runtime::host::account_routing::cooldown_deadline(
                     category,
                     chrono::Utc::now().timestamp(),
                     retry_after_ms,
@@ -421,7 +421,7 @@ impl RoundExecutor {
         channel_pinned: bool,
     ) -> OpenBitFunError {
         if channel_pinned
-            && openbitfun_agent_runtime::channel_routing::may_switch_channel(
+            && obf_agent_runtime::host::channel_routing::may_switch_channel(
                 &error.error_category(),
                 1,
                 false,
@@ -856,7 +856,7 @@ impl RoundExecutor {
             || account_source.as_ref().is_some_and(|source| {
                 matches!(
                     source.policy(),
-                    openbitfun_agent_runtime::account_routing::AccountPolicy::Ordered(_)
+                    obf_agent_runtime::host::account_routing::AccountPolicy::Ordered(_)
                 )
             });
         if routed {
@@ -956,7 +956,7 @@ impl RoundExecutor {
         let ordered = source.is_some_and(|source| {
             matches!(
                 source.policy(),
-                openbitfun_agent_runtime::account_routing::AccountPolicy::Ordered(_)
+                obf_agent_runtime::host::account_routing::AccountPolicy::Ordered(_)
             )
         });
         if source.is_some() && ordered && replay_origin.is_err() {
@@ -1998,7 +1998,7 @@ impl RoundExecutor {
                 Self::resolve_permission_mode(global_config, &context.context_vars);
             let context_approval_strategy = context
                 .context_vars
-                .get(openbitfun_agent_runtime::permission::PERMISSION_APPROVAL_STRATEGY_CONTEXT_KEY)
+                .get(obf_agent_runtime::host::permission::PERMISSION_APPROVAL_STRATEGY_CONTEXT_KEY)
                 .and_then(|value| match value.trim().to_ascii_lowercase().as_str() {
                     "interactive" => Some(PermissionApprovalStrategy::Interactive),
                     "immediate_allow" => Some(PermissionApprovalStrategy::ImmediateAllow),
@@ -2011,7 +2011,7 @@ impl RoundExecutor {
                 .or_else(|| {
                     context
                         .context_vars
-                        .get(openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY)
+                        .get(obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY)
                         .and_then(|value| openbitfun_runtime_ports::PermissionMode::parse(value))
                         .and_then(|mode| {
                             (mode == openbitfun_runtime_ports::PermissionMode::AutoApprove)
@@ -2026,10 +2026,10 @@ impl RoundExecutor {
                 permission_approval_strategy == PermissionApprovalStrategy::ImmediateAllow;
             let permission_user_input_available = context
                 .context_vars
-                .get(openbitfun_agent_runtime::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY)
+                .get(obf_agent_runtime::host::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY)
                 .or_else(|| {
                     context.context_vars.get(
-                        openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY,
+                        obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY,
                     )
                 })
                 .and_then(|value| value.parse::<bool>().ok())
@@ -2751,10 +2751,10 @@ pub(super) mod tests {
     use crate::service::config::types::{AgentProfileConfig, GlobalConfig};
     use crate::util::errors::OpenBitFunError;
     use crate::util::types::ai::GeminiUsage;
-    use openbitfun_agent_runtime::permission::{
+    use obf_agent_runtime::host::permission::{
         AUTO_APPROVE_ASK_CONTEXT_KEY, PERMISSION_MODE_CONTEXT_KEY,
     };
-    use openbitfun_agent_runtime::turn_cancellation::DialogTurnCancellationTokenStore;
+    use obf_agent_runtime::host::turn_cancellation::DialogTurnCancellationTokenStore;
     use openbitfun_core_types::errors::{AiProviderError, ErrorCategory};
     use openbitfun_runtime_ports::{
         DelegationPolicy, PermissionEffect, PermissionEvaluator, PermissionPolicyPreset,
@@ -3487,7 +3487,7 @@ pub(super) mod tests {
     }
 
     struct TestAccountSource {
-        policy: openbitfun_agent_runtime::account_routing::AccountPolicy,
+        policy: obf_agent_runtime::host::account_routing::AccountPolicy,
         clients: Vec<(
             openbitfun_core_types::ModelAccountOrigin,
             Arc<crate::infrastructure::ai::AIClient>,
@@ -3517,11 +3517,11 @@ pub(super) mod tests {
         fn policy_revision(&self) -> Option<u64> {
             matches!(
                 self.policy,
-                openbitfun_agent_runtime::account_routing::AccountPolicy::Ordered(_)
+                obf_agent_runtime::host::account_routing::AccountPolicy::Ordered(_)
             )
             .then_some(7)
         }
-        fn policy(&self) -> &openbitfun_agent_runtime::account_routing::AccountPolicy {
+        fn policy(&self) -> &obf_agent_runtime::host::account_routing::AccountPolicy {
             &self.policy
         }
         fn resolve<'a>(
@@ -3531,8 +3531,8 @@ pub(super) mod tests {
         ) -> crate::infrastructure::ai::account_client_source::AccountClientFuture<'a> {
             Box::pin(async move {
                 let members = match &self.policy {
-                    openbitfun_agent_runtime::account_routing::AccountPolicy::Fixed(id) => vec![id],
-                    openbitfun_agent_runtime::account_routing::AccountPolicy::Ordered(ids) => {
+                    obf_agent_runtime::host::account_routing::AccountPolicy::Fixed(id) => vec![id],
+                    obf_agent_runtime::host::account_routing::AccountPolicy::Ordered(ids) => {
                         ids.iter().collect()
                     }
                 };
@@ -3646,7 +3646,7 @@ pub(super) mod tests {
         clients: Vec<Arc<crate::infrastructure::ai::AIClient>>,
         fixed: bool,
     ) -> Arc<TestAccountSource> {
-        use openbitfun_agent_runtime::account_routing::AccountPolicy;
+        use obf_agent_runtime::host::account_routing::AccountPolicy;
         let clients: Vec<_> = clients
             .into_iter()
             .enumerate()
@@ -4874,7 +4874,7 @@ pub(super) mod tests {
     impl crate::infrastructure::ai::account_client_source::AccountClientSource
         for CancellingAccountSource
     {
-        fn policy(&self) -> &openbitfun_agent_runtime::account_routing::AccountPolicy {
+        fn policy(&self) -> &obf_agent_runtime::host::account_routing::AccountPolicy {
             &self.inner.policy
         }
         fn resolve<'a>(
@@ -5966,7 +5966,7 @@ pub(super) mod tests {
         let success = RetryTestServer::new(vec![retry_test_success()]);
         let executor = test_round_executor();
         let router = Arc::new(std::sync::Mutex::new(
-            openbitfun_agent_runtime::model_pool::ModelPoolRouter::default(),
+            obf_agent_runtime::host::model_pool::ModelPoolRouter::default(),
         ));
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("pool-state.json");
@@ -6043,7 +6043,7 @@ pub(super) mod tests {
         let fallback = RetryTestServer::new(vec![retry_test_success()]);
         let executor = test_round_executor();
         let router = Arc::new(std::sync::Mutex::new(
-            openbitfun_agent_runtime::model_pool::ModelPoolRouter::default(),
+            obf_agent_runtime::host::model_pool::ModelPoolRouter::default(),
         ));
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("pool-state.json");
@@ -6151,7 +6151,7 @@ pub(super) mod tests {
         ] {
             let server = RetryTestServer::new(vec![(200, body.clone()), retry_test_success()]);
             let router = Arc::new(std::sync::Mutex::new(
-                openbitfun_agent_runtime::model_pool::ModelPoolRouter::default(),
+                obf_agent_runtime::host::model_pool::ModelPoolRouter::default(),
             ));
             let dir = tempfile::tempdir().unwrap();
             let attempt = crate::agentic::execution::model_pool::test_attempt(
@@ -6202,7 +6202,7 @@ pub(super) mod tests {
         );
         let fallback = RetryTestServer::new(vec![retry_test_success()]);
         let router = Arc::new(std::sync::Mutex::new(
-            openbitfun_agent_runtime::model_pool::ModelPoolRouter::default(),
+            obf_agent_runtime::host::model_pool::ModelPoolRouter::default(),
         ));
         let dir = tempfile::tempdir().unwrap();
         let first = crate::agentic::execution::model_pool::test_attempt(
@@ -6256,7 +6256,7 @@ pub(super) mod tests {
         assert!(first.fail(&provider, 60_000).await);
         // Opaque output failures do not cool the member globally. The outer
         // traversal excludes it explicitly rather than relying on health.
-        let candidates = ["a", "b"].map(|id| openbitfun_agent_runtime::model_pool::Candidate {
+        let candidates = ["a", "b"].map(|id| obf_agent_runtime::host::model_pool::Candidate {
             model_id: id.into(),
             fingerprint: id.into(),
             eligible: true,
@@ -6312,7 +6312,7 @@ pub(super) mod tests {
             Some(1),
         );
         let router = Arc::new(std::sync::Mutex::new(
-            openbitfun_agent_runtime::model_pool::ModelPoolRouter::default(),
+            obf_agent_runtime::host::model_pool::ModelPoolRouter::default(),
         ));
         {
             let mut locked = router.lock().unwrap();
@@ -6321,7 +6321,7 @@ pub(super) mod tests {
                     "other",
                     "p",
                     openbitfun_core_types::model_pool::ModelPoolStrategy::Ordered,
-                    &[openbitfun_agent_runtime::model_pool::Candidate {
+                    &[obf_agent_runtime::host::model_pool::Candidate {
                         model_id: "b".into(),
                         fingerprint: "b".into(),
                         eligible: true,
@@ -6385,7 +6385,7 @@ pub(super) mod tests {
             Some(1),
         );
         let router = Arc::new(std::sync::Mutex::new(
-            openbitfun_agent_runtime::model_pool::ModelPoolRouter::default(),
+            obf_agent_runtime::host::model_pool::ModelPoolRouter::default(),
         ));
         let dir = tempfile::tempdir().unwrap();
         let attempt = crate::agentic::execution::model_pool::test_attempt(
@@ -6424,7 +6424,7 @@ pub(super) mod tests {
         let token = CancellationToken::new();
         executor.register_cancel_token("turn-1", token.clone());
         let router = Arc::new(std::sync::Mutex::new(
-            openbitfun_agent_runtime::model_pool::ModelPoolRouter::default(),
+            obf_agent_runtime::host::model_pool::ModelPoolRouter::default(),
         ));
         let dir = tempfile::tempdir().unwrap();
         let attempt = crate::agentic::execution::model_pool::test_attempt(

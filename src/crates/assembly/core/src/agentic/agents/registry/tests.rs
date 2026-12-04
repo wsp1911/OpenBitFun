@@ -15,13 +15,13 @@ use crate::agentic::agents::{
 };
 use crate::service::config::types::AgentSubagentOverrideState;
 use async_trait::async_trait;
-use openbitfun_agent_runtime::custom_agent::{
+use obf_agent_runtime::host::custom_agent::{
     custom_agent_save_markdown_file, CustomAgentDefinition, CustomAgentDiscoveryRoots,
     CustomAgentKind, CustomAgentLevel,
 };
-use openbitfun_agent_runtime::sdk::{RuntimeAgentRegistry, RuntimeAgentRegistryQuery};
-use openbitfun_agent_runtime::session::SessionConfig;
-use openbitfun_agent_runtime::thread_goal_tools::THREAD_GOAL_TOOL_NAMES;
+use obf_agent_runtime::host::{RuntimeAgentRegistry, RuntimeAgentRegistryQuery};
+use obf_agent_runtime::host::session::SessionConfig;
+use obf_agent_runtime::host::thread_goal_tools::THREAD_GOAL_TOOL_NAMES;
 use openbitfun_product_domains::external_sources::EcosystemId;
 use openbitfun_product_domains::external_subagents::ExternalSubagentMode;
 use std::collections::{BTreeMap, HashMap};

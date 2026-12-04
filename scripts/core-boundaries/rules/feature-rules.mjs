@@ -176,7 +176,7 @@ export const optionalDependencyFeatureOwnerRules = [
         // protocol clients, subscription credentials and image-generation tools.
         ownerFeatures: ['ai-adapter-runtime', 'agent-runtime', 'tools-image-generation'],
       },
-      { depName: 'openbitfun-agent-runtime', ownerFeatures: ['agent-runtime', 'ai-adapter-runtime'] },
+      { depName: 'obf-agent-runtime', ownerFeatures: ['agent-runtime', 'ai-adapter-runtime'] },
       { depName: 'openbitfun-agent-workflows', ownerFeatures: ['deep-research'] },
       { depName: 'openbitfun-office-documents', ownerFeatures: ['tools-office-documents'] },
       { depName: 'openbitfun-native-ui', ownerFeatures: ['tools-agent-control'] },
@@ -292,7 +292,7 @@ export const optionalDependencyFeatureOwnerRules = [
         depName: 'base64',
         ownerFeatures: ['mcp', 'miniapp-runtime', 'remote-connect', 'remote-persistence', 'remote-ssh-concrete', 'speech'],
       },
-      { depName: 'openbitfun-agent-runtime', ownerFeatures: ['hook-import'] },
+      { depName: 'obf-agent-runtime', ownerFeatures: ['hook-import'] },
       { depName: 'openbitfun-agent-workflows', ownerFeatures: ['deep-research'] },
       {
         depName: 'openbitfun-core-types',
@@ -405,21 +405,21 @@ export const capabilityContractDependencyRules = [
     manifestPath: 'src/crates/contracts/runtime-ports/Cargo.toml',
     featureProfiles: {
       default: [],
-      'agent-api': ['dep:openbitfun-core-types'],
-      'git-port': [],
-      'hook-function-runtime': [],
+      'agent-api': ['obf-agent-core/host', 'dep:openbitfun-core-types'],
+      'git-port': ['obf-agent-core/host'],
+      'hook-function-runtime': ['obf-agent-core/host'],
       permission: ['dep:openbitfun-permission-contracts', 'dep:tokio-util'],
-      'plugin-runtime': [],
-      'product-search': ['dep:openbitfun-core-types'],
-      'ptc-runtime': [],
-      'remote-exec-port': ['dep:tokio', 'dep:tokio-util'],
-      'remote-workspace-ports': ['dep:openbitfun-core-types'],
-      'runtime-event-port': [],
-      'script-tool-runtime': [],
-      'terminal-port': ['dep:tokio', 'dep:tokio-util'],
+      'plugin-runtime': ['obf-agent-core/host'],
+      'product-search': ['obf-agent-core/host', 'dep:openbitfun-core-types'],
+      'ptc-runtime': ['obf-agent-core/host'],
+      'remote-exec-port': ['obf-agent-core/host', 'dep:tokio', 'dep:tokio-util'],
+      'remote-workspace-ports': ['obf-agent-core/host', 'dep:openbitfun-core-types'],
+      'runtime-event-port': ['obf-agent-core/host'],
+      'script-tool-runtime': ['obf-agent-core/host'],
+      'terminal-port': ['obf-agent-core/host', 'dep:tokio', 'dep:tokio-util'],
       'tool-runtime-handles': ['workspace-ports', 'terminal-port', 'remote-exec-port'],
-      'web-search-port': [],
-      ts: [
+      'web-search-port': ['obf-agent-core/host'],
+      ts: ['obf-agent-core/ts',
         'dep:ts-rs',
         'dep:tokio-util',
         'agent-api',
@@ -427,10 +427,9 @@ export const capabilityContractDependencyRules = [
         'openbitfun-core-types/ts',
         'openbitfun-permission-contracts?/ts',
       ],
-      'workspace-ports': ['dep:anyhow', 'dep:tokio-util', 'dep:tokio', 'tokio/io-util'],
+      'workspace-ports': ['obf-agent-core/host', 'dep:anyhow', 'dep:tokio-util', 'dep:tokio', 'tokio/io-util'],
     },
     consumers: new Map([
-      ['openbitfun-agent', capabilityConsumer([capabilityEdge(['permission'], { optional: true })], [], ['permissions', 'in-process', 'recovery-records'])],
       ['openbitfun-agent-runtime', capabilityConsumer([
         capabilityEdge([
           'agent-api',
@@ -557,10 +556,10 @@ export const capabilityContractDependencyRules = [
     manifestPath: 'src/crates/execution/tool-contracts/Cargo.toml',
     featureProfiles: {
       default: [],
-      'acp-bridge': [],
-      'computer-use-contract': [],
-      'element-token': [],
-      'mcp-bridge': [],
+      'acp-bridge': ['obf-agent-runtime/acp-bridge'],
+      'computer-use-contract': ['obf-agent-runtime/computer-use-contract'],
+      'element-token': ['obf-agent-runtime/element-token'],
+      'mcp-bridge': ['obf-agent-runtime/mcp-bridge'],
     },
     consumers: new Map([
       ['openbitfun-acp', capabilityConsumer(
@@ -656,6 +655,7 @@ export const capabilityContractDependencyRules = [
         'tokio/time',
       ],
       'agent-runtime': [
+        'dep:obf-agent-runtime',
         'account-routing',
         'definition-contracts',
         'native-hook-runtime',
@@ -684,56 +684,7 @@ export const capabilityContractDependencyRules = [
       ],
     },
     consumers: new Map([
-      ['openbitfun-agent', capabilityConsumer(
-        [capabilityEdge(['agent-runtime'])],
-        [capabilityForwarder('in-process', 'structured-output')],
-      )],
       ['openbitfun-legacy-migration-adapters', capabilityConsumer([capabilityEdge(['definition-contracts'])])],
-      ['openbitfun-acp', capabilityConsumer(
-        [capabilityEdge([], { optional: true })],
-        [capabilityForwarder('server', 'agent-runtime')],
-        ['server'],
-        ['default'],
-      )],
-      ['openbitfun-app-server', capabilityConsumer([
-        capabilityEdge(['agent-runtime']),
-      ])],
-      ['openbitfun-cli', capabilityConsumer([
-        capabilityEdge(['agent-runtime']),
-      ])],
-      ['openbitfun-core', capabilityConsumer(
-        [capabilityEdge([], { optional: true })],
-        [
-          capabilityForwarder('agent-runtime', 'agent-runtime'),
-          capabilityForwarder('agent-runtime', 'structured-output'),
-          capabilityForwarder('ai-adapter-runtime', 'account-routing'),
-        ],
-        ['agent-runtime', 'ai-adapter-runtime'],
-        ['external-sources', 'function-agents', 'model-catalog', 'mcp-runtime', 'opencode-plugin-host', 'plugin-runtime', 'product-search', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-mcp', 'tools-image-generation'],
-      )],
-      ['openbitfun-desktop', capabilityConsumer([
-        capabilityEdge(['agent-runtime']),
-      ])],
-      ['openbitfun-product-capabilities', capabilityConsumer([
-        capabilityEdge(['agent-runtime'], { kind: 'dev' }),
-      ])],
-      ['openbitfun-sdk-host', capabilityConsumer([
-        capabilityEdge(['agent-runtime', 'structured-output']),
-      ])],
-      ['openbitfun-sdk-host-app', capabilityConsumer([
-        capabilityEdge(['agent-runtime']),
-      ])],
-      ['openbitfun-server', capabilityConsumer([
-        capabilityEdge(['agent-runtime']),
-      ])],
-      ['openbitfun-services-integrations', capabilityConsumer(
-        [capabilityEdge([], { optional: true })],
-        [
-          capabilityForwarder('hook-import', 'native-hook-settings'),
-        ],
-        ['hook-import'],
-        ['product-full'],
-      )],
     ]),
   },
 ];
@@ -847,8 +798,7 @@ export const acpClosedFeatureProfileRules = [
     featureName: 'server',
     requiredFeatureRefs: [
       'dep:openbitfun-agent-tools',
-      'dep:openbitfun-agent-runtime',
-      'openbitfun-agent-runtime/agent-runtime',
+      'dep:obf-agent-runtime',
       'dep:openbitfun-core-types',
       'dep:openbitfun-core',
       'dep:sha2',
@@ -907,14 +857,10 @@ export const coreClosedFeatureProfileRules = [
       'ai-adapter-runtime',
       'openbitfun-ai-adapters/local-tokenizer',
       'openbitfun-ai-adapters/vision-input',
-      'dep:openbitfun-agent-runtime',
-      'openbitfun-agent-runtime/agent-runtime',
-      'openbitfun-agent-runtime/structured-output',
+      'dep:obf-agent-runtime',
       'dep:openbitfun-agent-content',
       'dep:openbitfun-agent-stream',
       'dep:openbitfun-agent-tools',
-      'openbitfun-agent/permissions',
-      'openbitfun-agent/recovery-records',
       'openbitfun-agent-tools/computer-use-contract',
       'openbitfun-runtime-ports/agent-api',
       'openbitfun-runtime-ports/git-port',
@@ -1320,7 +1266,7 @@ export const coreClosedFeatureProfileRules = [
   {
     manifestPath: 'src/crates/assembly/core/Cargo.toml',
     featureName: 'ai-adapter-runtime',
-    requiredFeatureRefs: ['dep:openbitfun-ai-adapters', 'dep:openbitfun-agent-runtime', 'openbitfun-agent-runtime/account-routing', 'openbitfun-services-core/routing-state'],
+    requiredFeatureRefs: ['dep:openbitfun-ai-adapters', 'dep:obf-agent-runtime', 'openbitfun-services-core/routing-state'],
     exact: true,
     reason:
       'ai-adapter-runtime must own provider protocol clients without implicitly enabling local subscription credentials',
@@ -1594,6 +1540,7 @@ export const coreClosedFeatureProfileRules = [
     manifestPath: 'src/crates/services/services-core/Cargo.toml',
     featureName: 'local-storage',
     requiredFeatureRefs: [
+      'dep:obf-agent-runtime',
       'dep:openbitfun-core-types',
       'dep:openbitfun-events',
       'dep:chrono',

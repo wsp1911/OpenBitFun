@@ -11,6 +11,7 @@ name = "openbitfun_agent_stream"
 crate-type = ["rlib"]
 
 [dependencies]
+obf-agent-runtime.workspace = true
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 openbitfun-events = { version = "2.0.0", path = "../../contracts/events" }

@@ -273,7 +273,7 @@ mod permission_defaults_tests {
     use super::*;
     use crate::agentic::tools::implementations::*;
     use crate::agentic::WorkspaceBinding;
-    use openbitfun_agent_runtime::permission::{plan_permission_intents, PermissionIntentPlan};
+    use obf_agent_runtime::host::permission::{plan_permission_intents, PermissionIntentPlan};
     use openbitfun_runtime_ports::{
         PermissionEffect, PermissionPolicyPreset, PermissionResourceCaseSensitivity,
         PermissionRule, ResolvedPermissionPolicy,

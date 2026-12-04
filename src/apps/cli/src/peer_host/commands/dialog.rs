@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use tokio::sync::Mutex as AsyncMutex;
 
-use openbitfun_agent_runtime::sdk::{AgentUserAnswersRequest, PortErrorKind, RuntimeError};
+use obf_agent_runtime::host::{AgentUserAnswersRequest, PortErrorKind, RuntimeError};
 use openbitfun_runtime_ports::{
     AgentDialogTurnRecoveryRequest, AgentDialogTurnRequest, AgentInputAttachment,
     AgentSubmissionSource, AgentTurnCancellationRequest, AgentTurnInterruptionRequest,
@@ -916,7 +916,7 @@ pub(crate) async fn submit_user_message(
     if session_id.is_empty() {
         return Err("session_id is required".to_string());
     }
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
 
     let workspace_id = optional_string(request, "workspaceId");
     let workspace_path = optional_string(request, "workspacePath");

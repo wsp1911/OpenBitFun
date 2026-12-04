@@ -69,14 +69,14 @@ impl Drop for PluginToolExecutionGuard {
 
 struct PluginHostToolMux {
     id: String,
-    hook_registry: openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry,
+    hook_registry: obf_agent_runtime::host::native_hooks::RuntimeHookRegistry,
     routes: RwLock<BTreeMap<(String, String), PluginHostToolRoute>>,
 }
 
 impl PluginHostToolMux {
     fn new(
         id: String,
-        hook_registry: openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry,
+        hook_registry: obf_agent_runtime::host::native_hooks::RuntimeHookRegistry,
     ) -> Self {
         Self {
             id,
@@ -103,9 +103,9 @@ impl PluginHostToolMux {
     }
     fn routes_for_scope(&self, workspace_scope: &str) -> Vec<PluginHostToolRoute> {
         if self.hook_registry.source_activation_for_workspace(
-            openbitfun_agent_runtime::native_hooks::RuntimeHookSource::Plugin,
+            obf_agent_runtime::host::native_hooks::RuntimeHookSource::Plugin,
             Some(workspace_scope),
-        ) != openbitfun_agent_runtime::native_hooks::RuntimeHookActivation::Ready
+        ) != obf_agent_runtime::host::native_hooks::RuntimeHookActivation::Ready
         {
             return Vec::new();
         }
@@ -520,22 +520,22 @@ async fn handle_tool_ask(params: HookFunctionReverseAsk) -> PortResult<HookFunct
         }
     };
     match outcome {
-        openbitfun_agent_runtime::permission::PermissionWaitOutcome::Replied(
+        obf_agent_runtime::host::permission::PermissionWaitOutcome::Replied(
             openbitfun_runtime_ports::PermissionReply::OnceWithInput { .. },
         ) => Err(PortError::new(
             PortErrorKind::Backend,
             "Plugin-owned permission requests do not support edited input",
         )),
-        openbitfun_agent_runtime::permission::PermissionWaitOutcome::Replied(
+        obf_agent_runtime::host::permission::PermissionWaitOutcome::Replied(
             openbitfun_runtime_ports::PermissionReply::Once,
         ) => Ok(HookFunctionReverseReply::Once),
-        openbitfun_agent_runtime::permission::PermissionWaitOutcome::Replied(
+        obf_agent_runtime::host::permission::PermissionWaitOutcome::Replied(
             openbitfun_runtime_ports::PermissionReply::Always,
         ) => Ok(HookFunctionReverseReply::Always),
-        openbitfun_agent_runtime::permission::PermissionWaitOutcome::Replied(
+        obf_agent_runtime::host::permission::PermissionWaitOutcome::Replied(
             openbitfun_runtime_ports::PermissionReply::Reject { feedback },
         ) => Ok(HookFunctionReverseReply::Reject { feedback }),
-        openbitfun_agent_runtime::permission::PermissionWaitOutcome::Cancelled { reason } => {
+        obf_agent_runtime::host::permission::PermissionWaitOutcome::Cancelled { reason } => {
             Ok(HookFunctionReverseReply::Reject {
                 feedback: Some(reason),
             })
@@ -731,7 +731,7 @@ mod tests {
     fn plugin_tools_own_their_side_effecting_timeout_path() {
         let mux = PluginHostToolMux::new(
             "timeout-tool".to_string(),
-            openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry::default(),
+            obf_agent_runtime::host::native_hooks::RuntimeHookRegistry::default(),
         );
 
         assert!(mux.manages_own_execution_timeout());
@@ -803,12 +803,12 @@ mod tests {
     #[tokio::test]
     async fn same_named_tool_routes_are_isolated_by_workspace() {
         let client = client().await;
-        let registry = openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry::default();
+        let registry = obf_agent_runtime::host::native_hooks::RuntimeHookRegistry::default();
         for scope in ["C:/workspace-a", "D:/workspace-b"] {
             registry.set_source_activation_for_workspace(
-                openbitfun_agent_runtime::native_hooks::RuntimeHookSource::Plugin,
+                obf_agent_runtime::host::native_hooks::RuntimeHookSource::Plugin,
                 Some(scope),
-                openbitfun_agent_runtime::native_hooks::RuntimeHookActivation::Ready,
+                obf_agent_runtime::host::native_hooks::RuntimeHookActivation::Ready,
             );
         }
         let mux = PluginHostToolMux::new("shared-tool".to_string(), registry);
@@ -846,9 +846,9 @@ mod tests {
 
     #[tokio::test]
     async fn tool_route_honors_the_shared_workspace_activation_gate() {
-        use openbitfun_agent_runtime::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
+        use obf_agent_runtime::host::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
 
-        let registry = openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry::default();
+        let registry = obf_agent_runtime::host::native_hooks::RuntimeHookRegistry::default();
         let mux = PluginHostToolMux::new("gated-tool".to_string(), registry.clone());
         mux.set_route(
             "C:/workspace-gated".to_string(),
@@ -873,13 +873,13 @@ mod tests {
 
     #[tokio::test]
     async fn tool_route_requires_the_exact_generation_agent_key() {
-        use openbitfun_agent_runtime::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
+        use obf_agent_runtime::host::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
 
         let workspace = std::env::current_dir().expect("absolute workspace");
         let scope = "plugin-tool-workspace".to_string();
         let generation_a_agent = "external_subagent_runtime:opencode-plugin:generation-a-agent";
         let generation_b_agent = "external_subagent_runtime:opencode-plugin:generation-b-agent";
-        let registry = openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry::default();
+        let registry = obf_agent_runtime::host::native_hooks::RuntimeHookRegistry::default();
         registry.set_source_activation_for_workspace(
             RuntimeHookSource::Plugin,
             Some(&scope),
@@ -924,11 +924,11 @@ mod tests {
 
     #[tokio::test]
     async fn tool_only_plugin_route_is_available_to_native_agents() {
-        use openbitfun_agent_runtime::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
+        use obf_agent_runtime::host::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
 
         let workspace = std::env::current_dir().expect("absolute workspace");
         let scope = "plugin-tool-workspace".to_string();
-        let registry = openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry::default();
+        let registry = obf_agent_runtime::host::native_hooks::RuntimeHookRegistry::default();
         registry.set_source_activation_for_workspace(
             RuntimeHookSource::Plugin,
             Some(&scope),
@@ -948,9 +948,9 @@ mod tests {
 
     #[tokio::test]
     async fn deferred_spec_identifies_the_contributor_across_plugin_reloads() {
-        use openbitfun_agent_runtime::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
+        use obf_agent_runtime::host::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
         let scope = "plugin-tool-workspace";
-        let registry = openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry::default();
+        let registry = obf_agent_runtime::host::native_hooks::RuntimeHookRegistry::default();
         registry.set_source_activation_for_workspace(
             RuntimeHookSource::Plugin,
             Some(scope),
@@ -974,11 +974,11 @@ mod tests {
 
     #[tokio::test]
     async fn remote_workspace_cannot_match_a_local_plugin_tool_route() {
-        use openbitfun_agent_runtime::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
+        use obf_agent_runtime::host::native_hooks::{RuntimeHookActivation, RuntimeHookSource};
 
         let workspace = std::env::current_dir().expect("absolute workspace");
         let scope = "plugin-tool-workspace".to_string();
-        let registry = openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry::default();
+        let registry = obf_agent_runtime::host::native_hooks::RuntimeHookRegistry::default();
         registry.set_source_activation_for_workspace(
             RuntimeHookSource::Plugin,
             Some(&scope),

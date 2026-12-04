@@ -1,7 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use crossterm::event::KeyEvent;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentSessionLifecycleStatus, AgentSessionLineageEntry, AgentSessionLineageSnapshot,
 };
 use ratatui::{layout::Rect, Frame};

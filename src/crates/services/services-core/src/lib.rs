@@ -35,8 +35,10 @@ pub mod file_write_lock;
 pub mod filesystem;
 #[cfg(any(feature = "markdown", feature = "workspace-instructions"))]
 pub mod instruction_scope;
-#[cfg(any(feature = "json-io", feature = "local-storage"))]
+#[cfg(all(feature = "json-io", not(feature = "local-storage")))]
 pub mod json_store;
+#[cfg(feature = "local-storage")]
+pub use obf_agent_runtime::host::storage::json_store;
 pub mod jsonc;
 pub mod local_instructions;
 #[cfg(feature = "workspace-runtime")]

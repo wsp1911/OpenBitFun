@@ -1,8 +1,8 @@
 //! Native consumer for the real-host smoke fixture. The parent supplies a
 //! disposable data root and a loopback model. No stdio Host runs in this process.
 use anyhow::{ensure, Context, Result};
-use openbitfun_agent_runtime::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY;
+use obf_agent_runtime::host::{
     AgentDialogTurnRequest, AgentSessionReleaseRequest, AgentSessionRestoreRequest,
     AgentSubmissionSource, AgentTurnSettlementRequest, AgentTurnSettlementStatus,
     DialogSubmissionPolicy, DialogSubmitOutcome, PermissionReply, PermissionRequestEvent,

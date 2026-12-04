@@ -23,7 +23,7 @@ use crate::service::config::{subscribe_config_updates, ConfigUpdateEvent};
 use crate::service::session::SessionPromptSuggestion;
 use crate::util::types::{Message as AIMessage, ToolDefinition};
 use log::{debug, info, warn};
-use openbitfun_agent_runtime::prompt_suggestion::{
+use obf_agent_runtime::host::prompt_suggestion::{
     prompt_suggestion_instruction, prompt_suggestion_text, PromptSuggestionRuntime,
 };
 use openbitfun_ai_adapters::ModelExchangeTraceConfig;

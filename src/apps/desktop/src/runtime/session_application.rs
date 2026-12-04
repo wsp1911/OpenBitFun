@@ -9,11 +9,11 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use async_trait::async_trait;
-use openbitfun_agent_runtime::deep_review::{
+use obf_agent_runtime::host::deep_review::{
     remediation::{PostFixReviewScope, ReviewRemediationPlan, ReviewRemediationProgress},
     ReviewTargetEvidence,
 };
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentLocalCommandTurnRecordRequest, AgentRuntime, AgentSessionArchiveStateRequest,
     AgentSessionDeleteRequest, AgentSessionForkAtTurnRequest, AgentSessionForkRequest,
     AgentSessionLineageRequest, AgentSessionLineageSnapshot, AgentSessionRenameRequest,
@@ -485,7 +485,7 @@ impl DesktopSessionApplication {
         session_id: &str,
         report_tool_id: &str,
     ) -> DesktopSessionApplicationResult<(
-        Vec<openbitfun_agent_runtime::deep_review::report::IncompleteReviewCheck>,
+        Vec<obf_agent_runtime::host::deep_review::report::IncompleteReviewCheck>,
         ReviewTargetEvidence,
         SessionMetadata,
     )> {
@@ -1372,7 +1372,7 @@ fn merge_ui_owned_session_metadata(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         AgentRuntimeBuilder, AgentSessionCreateRequest, AgentSessionCreateResult,
         AgentSessionForkPort, AgentSessionForkRequest, AgentSessionForkResult,
         AgentSessionListRequest, AgentSessionManagementPort, AgentSessionSummary,
@@ -1591,7 +1591,7 @@ mod tests {
 
         async fn fork_session_at_turn(
             &self,
-            _request: openbitfun_agent_runtime::sdk::AgentSessionForkAtTurnRequest,
+            _request: obf_agent_runtime::host::AgentSessionForkAtTurnRequest,
         ) -> PortResult<AgentSessionForkResult> {
             self.calls.lock().unwrap().push("through_turn");
             Ok(AgentSessionForkResult {

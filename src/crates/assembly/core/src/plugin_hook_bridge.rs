@@ -1,6 +1,6 @@
 //! Bridge the provider-neutral native hook executor to the OpenCode RPC host.
 
-use openbitfun_agent_runtime::native_hooks::{
+use obf_agent_runtime::host::native_hooks::{
     AgentHookMatcher, PluginHookCall, PluginHookExecutor, PluginHookResult, RuntimeHookCommitToken,
     RuntimeHookErrorPolicy, RuntimeHookKind, RuntimeHookPlan, RuntimeHookRegistration,
     RuntimeHookRegistry, RuntimeHookSource,
@@ -247,7 +247,7 @@ pub(crate) fn hook_names(
 #[cfg(test)]
 mod tests {
     use super::{commit_plugin_generation, register_plugin_hooks};
-    use openbitfun_agent_runtime::native_hooks::{
+    use obf_agent_runtime::host::native_hooks::{
         RuntimeHookActivation, RuntimeHookRegistry, RuntimeHookSource,
     };
     use openbitfun_opencode_plugin_host::JsonRpcPeer;

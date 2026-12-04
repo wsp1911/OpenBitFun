@@ -12,9 +12,10 @@ crate-type = ["rlib"]
 
 [features]
 default = []
-test-support = []
+test-support = ["obf-agent-runtime/test-support"]
 
 [dependencies]
+obf-agent-runtime.workspace = true
 openbitfun-events = { version = "2.0.0", path = "../../contracts/events" }
 openbitfun-runtime-ports = { version = "2.0.0", path = "../../contracts/runtime-ports", features = ["git-port", "remote-exec-port", "remote-workspace-ports", "runtime-event-port", "terminal-port", "workspace-ports"] }
 anyhow = { workspace = true }
@@ -26,6 +27,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
 
 [dev-dependencies]
+obf-agent-runtime = { workspace = true, features = ["test-support"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]

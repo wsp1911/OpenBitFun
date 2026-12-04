@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use openbitfun_agent_runtime::sdk::{AgentEventSource, AgentRuntime};
+use obf_agent_runtime::host::{AgentEventSource, AgentRuntime};
 use openbitfun_core::agentic::system::AgenticSystem;
 use openbitfun_core::product_assembly::{
     ProductAssemblyPlan, ProductServiceCapabilityAvailability,

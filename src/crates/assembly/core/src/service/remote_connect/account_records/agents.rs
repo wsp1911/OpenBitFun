@@ -17,7 +17,7 @@ use super::{
     RemoteItem, AGENTS_COLLECTION,
 };
 use crate::service::config::ConfigService;
-use openbitfun_agent_runtime::custom_agent::{custom_agent_read_markdown_str, CustomAgentLevel};
+use obf_agent_runtime::host::custom_agent::{custom_agent_read_markdown_str, CustomAgentLevel};
 
 /// The config path of the agent profiles.
 pub const AGENT_PROFILES_PATH: &str = "ai.agent_profiles";

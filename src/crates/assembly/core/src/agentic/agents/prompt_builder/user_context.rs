@@ -1,1 +1,1 @@
-pub use openbitfun_agent_runtime::prompt::{UserContextPolicy, UserContextSection};
+pub use obf_agent_runtime::host::prompt::{UserContextPolicy, UserContextSection};

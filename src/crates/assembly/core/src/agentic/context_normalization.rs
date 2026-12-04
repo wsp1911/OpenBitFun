@@ -1,3 +1,3 @@
-pub(crate) use openbitfun_agent_runtime::message::normalization::{
+pub(crate) use obf_agent_runtime::host::message::normalization::{
     normalize_fork_context_messages, normalize_incomplete_tool_calls,
 };

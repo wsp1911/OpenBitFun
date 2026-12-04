@@ -858,7 +858,7 @@ mod tests {
             assert_ne!(data["visualization_checked"], false);
         }
         context.custom_data.insert(
-            openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY
+            obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY
                 .into(),
             true.into(),
         );

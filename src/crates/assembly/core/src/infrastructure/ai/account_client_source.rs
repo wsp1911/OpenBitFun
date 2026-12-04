@@ -3,7 +3,7 @@
 
 use super::AIClient;
 use anyhow::{anyhow, Result};
-use openbitfun_agent_runtime::account_routing::AccountPolicy;
+use obf_agent_runtime::host::account_routing::AccountPolicy;
 use openbitfun_core_types::{ModelAccountOrigin, ModelResponseReplayItem};
 use std::{fmt, future::Future, pin::Pin, sync::Arc};
 

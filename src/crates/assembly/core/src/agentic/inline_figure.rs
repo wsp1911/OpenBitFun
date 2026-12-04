@@ -270,7 +270,7 @@ pub(super) async fn verify_written_figure(
 ) {
     if context
         .custom_data
-        .get(openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY)
+        .get(obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY)
         .and_then(serde_json::Value::as_bool)
         == Some(true)
     {

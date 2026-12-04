@@ -2347,7 +2347,7 @@ impl PersistenceManager {
         self.ensure_snapshots_dir(workspace_path, session_id)
             .await?;
 
-        openbitfun_agent::records::save_context(
+        obf_agent_runtime::records::save_context(
             &self.context_snapshot_path(workspace_path, session_id, turn_index),
             session_id,
             turn_index,
@@ -2364,7 +2364,7 @@ impl PersistenceManager {
         turn_index: usize,
     ) -> OpenBitFunResult<Option<Vec<Message>>> {
         Self::validate_session_id(session_id)?;
-        let snapshot = openbitfun_agent::records::load_context(&self.context_snapshot_path(
+        let snapshot = obf_agent_runtime::records::load_context(&self.context_snapshot_path(
             workspace_path,
             session_id,
             turn_index,
@@ -4176,7 +4176,7 @@ impl PersistenceManager {
         }
         let turn = &committed_turn;
         let write_started_at = Instant::now();
-        openbitfun_agent::records::save_turn(
+        obf_agent_runtime::records::save_turn(
             &self.turn_path(workspace_path, &turn.session_id, turn.turn_index),
             turn,
         )
@@ -9762,7 +9762,7 @@ mod image_persistence_tests {
             .unwrap();
         let original = Message::user_multimodal("Read the screenshot".into(), images);
         let persisted =
-            openbitfun_agent_runtime::message::snapshot::sanitize_message_for_persistence(
+            obf_agent_runtime::host::message::snapshot::sanitize_message_for_persistence(
                 &original,
             );
         let json = serde_json::to_value(persisted.as_ref()).unwrap();

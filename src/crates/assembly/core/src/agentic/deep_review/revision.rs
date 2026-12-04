@@ -1,6 +1,6 @@
 //! Persisted revision links for an explicit Review record.
 
-use openbitfun_agent_runtime::session::keyed_lock::{KeyedAsyncLock, KeyedAsyncLockGuard};
+use obf_agent_runtime::host::session::keyed_lock::{KeyedAsyncLock, KeyedAsyncLockGuard};
 use openbitfun_services_core::session::SessionMetadata;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};

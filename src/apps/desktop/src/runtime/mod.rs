@@ -2,8 +2,8 @@ use crate::host::HostHandle;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use openbitfun_agent_runtime::sdk::SessionEventJournal;
-use openbitfun_agent_runtime::sdk::{AgentRuntime, PermissionRequestEvent};
+use obf_agent_runtime::host::SessionEventJournal;
+use obf_agent_runtime::host::{AgentRuntime, PermissionRequestEvent};
 use openbitfun_core::agentic::coordination::{ConversationCoordinator, DialogScheduler};
 use openbitfun_core::service::remote_ssh::SSHConnectionManager;
 use openbitfun_core::service::token_usage::TokenUsageService;
@@ -73,7 +73,7 @@ impl DesktopRuntimeContext {
     pub(crate) fn start_permission_event_forwarding(
         &self,
         app: HostHandle,
-    ) -> Result<(), openbitfun_agent_runtime::sdk::RuntimeError> {
+    ) -> Result<(), obf_agent_runtime::host::RuntimeError> {
         if self.permission_events_started.swap(true, Ordering::AcqRel) {
             return Ok(());
         }

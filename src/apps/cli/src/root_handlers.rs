@@ -15,7 +15,7 @@ use crate::{
     ConfigAction, DispatchAction, ExternalAccessArg, ExternalCapabilityArg, ExternalConfigAction,
     ExternalPolicyModeArg, ExternalPolicyScopeArg, SessionAction,
 };
-use openbitfun_agent_runtime::sdk::{AgentSessionRestoreRequest, SessionTranscriptRequest};
+use obf_agent_runtime::host::{AgentSessionRestoreRequest, SessionTranscriptRequest};
 use openbitfun_core::external_sources::{
     external_source_snapshot, sanitize_external_source_operation_error,
     update_external_integration_policy, EcosystemId, ExternalIntegrationAccess,
@@ -153,14 +153,14 @@ pub(crate) async fn handle_exec_command(config: CliConfig, args: ExecCommandArgs
     }
     if let Some(session_id) = resume.as_deref().filter(|session_id| *session_id != "last") {
         if let Err(error) =
-            openbitfun_agent_runtime::session_control::validate_session_id(session_id)
+            obf_agent_runtime::host::session_control::validate_session_id(session_id)
         {
             return exec_preflight_error(args.output_format, anyhow::anyhow!(error));
         }
     }
     if let Some(session_id) = args.session_id.as_deref() {
         if let Err(error) =
-            openbitfun_agent_runtime::session_control::validate_session_id(session_id)
+            obf_agent_runtime::host::session_control::validate_session_id(session_id)
         {
             return exec_preflight_error(args.output_format, anyhow::anyhow!(error));
         }
@@ -375,7 +375,7 @@ pub(crate) async fn handle_session_action(
         }
 
         SessionAction::Delete { id } => {
-            openbitfun_agent_runtime::session_control::validate_session_id(&id)
+            obf_agent_runtime::host::session_control::validate_session_id(&id)
                 .map_err(anyhow::Error::msg)?;
             runtime
                 .agent_runtime()
@@ -411,7 +411,7 @@ pub(crate) async fn handle_session_action(
                     .await?;
             let result = runtime
                 .agent_runtime()
-                .fork_session(openbitfun_agent_runtime::sdk::AgentSessionForkRequest {
+                .fork_session(obf_agent_runtime::host::AgentSessionForkRequest {
                     workspace_id: Some(runtime.workspace().id.clone()),
                     workspace_path: String::new(),
                     source_session_id: session_id.clone(),
@@ -437,7 +437,7 @@ pub(crate) async fn handle_session_action(
 }
 
 async fn resolve_cli_session_id(
-    runtime: &openbitfun_agent_runtime::sdk::AgentRuntime,
+    runtime: &obf_agent_runtime::host::AgentRuntime,
     workspace_id: &str,
     id: &str,
 ) -> Result<String> {
@@ -449,13 +449,13 @@ async fn resolve_cli_session_id(
             .ok_or_else(|| anyhow::anyhow!("No history sessions"));
     }
 
-    openbitfun_agent_runtime::session_control::validate_session_id(id)
+    obf_agent_runtime::host::session_control::validate_session_id(id)
         .map_err(anyhow::Error::msg)?;
     Ok(id.to_string())
 }
 
 async fn list_cli_sessions(
-    runtime: &openbitfun_agent_runtime::sdk::AgentRuntime,
+    runtime: &obf_agent_runtime::host::AgentRuntime,
     workspace_id: &str,
 ) -> Result<Vec<openbitfun_runtime_ports::AgentSessionSummary>> {
     runtime

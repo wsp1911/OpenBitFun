@@ -362,10 +362,10 @@ pub(crate) async fn serve() -> Result<()> {
 /// Cancel every in-flight turn in the Host workspace after the connection
 /// ends, so a client that disconnected mid-turn cannot leave work running.
 async fn cancel_active_turns(
-    runtime: &openbitfun_agent_runtime::sdk::AgentRuntime,
+    runtime: &obf_agent_runtime::host::AgentRuntime,
     workspace_id: &str,
 ) {
-    use openbitfun_agent_runtime::sdk::{AgentSessionListRequest, AgentTurnCancellationRequest};
+    use obf_agent_runtime::host::{AgentSessionListRequest, AgentTurnCancellationRequest};
     let request = AgentSessionListRequest {
         workspace_id: Some(workspace_id.to_owned()),
         workspace_path: String::new(),

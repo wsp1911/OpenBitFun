@@ -1,5 +1,5 @@
 //! Resolve product model configuration before admission to the turn engine.
-pub(super) use openbitfun_agent_runtime::turn_execution::context::CompressionTriggerBudget;
+pub(super) use obf_agent_runtime::host::turn_execution::context::CompressionTriggerBudget;
 use openbitfun_core_types::model_pool::ModelPoolContextBudget;
 use openbitfun_core_types::token_estimate::{automatic_max_output_tokens, input_safety_reserve};
 

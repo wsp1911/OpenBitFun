@@ -191,7 +191,7 @@ pub(crate) async fn finalize_background_delivery(
         .as_millis()
         .try_into()
         .unwrap_or(u64::MAX);
-    let mut resolved = openbitfun_agent_runtime::scheduler::result_delivery::resolve_report(
+    let mut resolved = obf_agent_runtime::host::scheduler::result_delivery::resolve_report(
         current,
         success,
         finish_reason,

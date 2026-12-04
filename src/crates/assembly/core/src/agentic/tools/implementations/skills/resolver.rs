@@ -2,7 +2,7 @@
 //!
 //! The provider-neutral owner lives in `openbitfun-agent-runtime`.
 
-pub use openbitfun_agent_runtime::skills::{
+pub use obf_agent_runtime::host::skills::{
     normalize_user_mode_skill_overrides, resolve_skill_default_enabled_for_mode,
     resolve_skill_state_for_mode, ModeSkillState,
 };

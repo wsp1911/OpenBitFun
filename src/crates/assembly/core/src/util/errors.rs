@@ -313,8 +313,8 @@ impl From<openbitfun_agent_stream::StreamProcessorError> for OpenBitFunError {
 }
 
 #[cfg(feature = "agent-runtime")]
-impl From<openbitfun_agent_runtime::event_bus::EventBusError> for OpenBitFunError {
-    fn from(error: openbitfun_agent_runtime::event_bus::EventBusError) -> Self {
+impl From<obf_agent_runtime::host::event_bus::EventBusError> for OpenBitFunError {
+    fn from(error: obf_agent_runtime::host::event_bus::EventBusError) -> Self {
         Self::Agent(error.to_string())
     }
 }

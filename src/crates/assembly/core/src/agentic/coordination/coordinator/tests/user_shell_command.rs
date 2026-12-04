@@ -9,7 +9,7 @@ use crate::agentic::tools::framework::{
 use crate::agentic::tools::registry::ToolRegistry;
 use crate::runtime_ownership::CoreRuntimeOwnership;
 use crate::service::session::{DialogTurnKind, TurnStatus};
-use openbitfun_agent_runtime::permission::PermissionRequestManager;
+use obf_agent_runtime::host::permission::PermissionRequestManager;
 use openbitfun_runtime_ports::{
     AgentUserShellCommandPort, AgentUserShellCommandRequest, PortErrorKind,
 };

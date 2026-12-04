@@ -27,8 +27,8 @@ use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use futures::{stream, StreamExt};
 use log::{debug, error, warn};
 #[cfg(feature = "external-sources")]
-use openbitfun_agent_runtime::skills::normalize_local_skill_dir_name;
-use openbitfun_agent_runtime::skills::{
+use obf_agent_runtime::host::skills::normalize_local_skill_dir_name;
+use obf_agent_runtime::host::skills::{
     annotate_shadowed_skills, build_mode_skill_infos, filter_candidates_for_mode,
     filter_implicitly_invocable_skills, filter_user_invocable_skills, is_skill_globally_enabled,
     normalize_skill_keys, resolve_default_hidden_builtin_for_explicit_invocation,
@@ -682,7 +682,7 @@ impl SkillRegistry {
         location: SkillLocation,
         with_content: bool,
         source_slot: &str,
-    ) -> Result<SkillData, openbitfun_agent_runtime::skills::SkillParseError> {
+    ) -> Result<SkillData, obf_agent_runtime::host::skills::SkillParseError> {
         SkillData::from_markdown_for_source_slot(path, content, location, with_content, source_slot)
     }
 
@@ -887,14 +887,14 @@ impl SkillRegistry {
     }
 
     fn user_skill_root_path(
-        spec: &openbitfun_agent_runtime::skills::SkillRootSpec,
+        spec: &obf_agent_runtime::host::skills::SkillRootSpec,
         home: &Path,
     ) -> PathBuf {
         Self::user_skill_root_path_with_environment(spec, home, |name| std::env::var(name).ok())
     }
 
     fn user_skill_root_path_with_environment(
-        spec: &openbitfun_agent_runtime::skills::SkillRootSpec,
+        spec: &obf_agent_runtime::host::skills::SkillRootSpec,
         home: &Path,
         environment: impl Fn(&str) -> Option<String>,
     ) -> PathBuf {
@@ -2285,7 +2285,7 @@ impl SkillRegistry {
 mod opencode_configured_skill_tests {
     use super::{SkillRegistry, SkillRootEntry};
     use crate::external_sources::LocalConfiguredSkillRootContribution;
-    use openbitfun_agent_runtime::skills::{resolve_visible_skills, SkillLocation};
+    use obf_agent_runtime::host::skills::{resolve_visible_skills, SkillLocation};
     use openbitfun_product_domains::external_sources::ExternalSourceScope;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -2957,7 +2957,7 @@ mod remote_scan_tests {
             start.elapsed(),
             local.len()
         );
-        let catalog = |candidates: Vec<openbitfun_agent_runtime::skills::SkillCandidate>| {
+        let catalog = |candidates: Vec<obf_agent_runtime::host::skills::SkillCandidate>| {
             candidates
                 .into_iter()
                 .map(|candidate| {

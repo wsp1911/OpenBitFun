@@ -88,22 +88,22 @@ use crate::service_agent_runtime::CoreServiceAgentRuntime;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use dashmap::DashMap;
 use log::{debug, error, info, warn};
-use openbitfun_agent_runtime::deep_review::FocusedReviewAssignment;
-use openbitfun_agent_runtime::permission::{
+use obf_agent_runtime::host::deep_review::FocusedReviewAssignment;
+use obf_agent_runtime::host::permission::{
     AUTO_APPROVE_ASK_CONTEXT_KEY, PERMISSION_MODE_CONTEXT_KEY,
 };
-use openbitfun_agent_runtime::prompt_suggestion::{
+use obf_agent_runtime::host::prompt_suggestion::{
     prompt_suggestion_source_eligible, PROMPT_SUGGESTION_ELIGIBLE_CONTEXT_KEY,
 };
-use openbitfun_agent_runtime::remote_file_delivery::{
+use obf_agent_runtime::host::remote_file_delivery::{
     needs_computer_links_for_source, remote_file_delivery_reminder,
     TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY, TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY,
 };
-use openbitfun_agent_runtime::scheduler::session_executions::{
+use obf_agent_runtime::host::scheduler::session_executions::{
     SessionExecutionLease, SessionExecutions,
 };
-use openbitfun_agent_runtime::sdk::PermissionReply;
-use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+use obf_agent_runtime::host::PermissionReply;
+use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
 use openbitfun_config_contracts::model_pool::AgentModelSelection;
 use openbitfun_config_contracts::model_pool::AgentModelSelections;
 use openbitfun_core_types::model_pool::ModelSelection;
@@ -679,7 +679,7 @@ fn copy_turn_control_context(
         USER_INPUT_AVAILABLE_CONTEXT_KEY,
         openbitfun_runtime_ports::CONTINUE_PARTIAL_TEXT_KEY,
         openbitfun_runtime_ports::NATIVE_TOOL_RECOVERY_KEY,
-        openbitfun_agent_runtime::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY,
+        obf_agent_runtime::host::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY,
         AUTO_APPROVE_ASK_CONTEXT_KEY,
         TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY,
     ] {
@@ -1565,7 +1565,7 @@ pub struct ConversationCoordinator {
     thread_goal_operations: crate::agentic::keyed_lock::KeyedAsyncLock,
     terminal_port: OnceLock<Arc<dyn TerminalPort>>,
     remote_exec_port: OnceLock<Arc<dyn RemoteExecPort>>,
-    hook_registry: openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry,
+    hook_registry: obf_agent_runtime::host::native_hooks::RuntimeHookRegistry,
 }
 
 impl ConversationCoordinator {
@@ -2472,7 +2472,7 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
 
     pub(crate) fn hook_registry(
         &self,
-    ) -> &openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry {
+    ) -> &obf_agent_runtime::host::native_hooks::RuntimeHookRegistry {
         &self.hook_registry
     }
 
@@ -5022,8 +5022,8 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
                         let child_session_id = result.session_id().map(str::to_string);
                         let delegate_target_label = format!("subagent '{}'", logical_id);
                         let (data, assistant_text) =
-                            openbitfun_agent_runtime::subagent_task::subagent_task_completion_result(
-                                openbitfun_agent_runtime::subagent_task::SubagentTaskCompletionResultInput {
+                            obf_agent_runtime::host::subagent_task::subagent_task_completion_result(
+                                obf_agent_runtime::host::subagent_task::SubagentTaskCompletionResultInput {
                                     delegate_target_label: &delegate_target_label,
                                     result_text: &result.text,
                                     context_mode: SubagentContextMode::Fresh.as_str(),
@@ -6128,7 +6128,7 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
     }
 
     pub async fn emit_thread_goal_updated(&self, session_id: &str, goal: Option<ThreadGoal>) {
-        let goal = openbitfun_agent_runtime::thread_goal::thread_goal_event_payload(goal);
+        let goal = obf_agent_runtime::host::thread_goal::thread_goal_event_payload(goal);
         self.emit_event(AgenticEvent::ThreadGoalUpdated {
             session_id: session_id.to_string(),
             goal,
@@ -6156,7 +6156,7 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
         prompt: &str,
     ) -> OpenBitFunResult<Option<ThreadGoal>> {
         let _goal_guard = self.lock_thread_goal_operation(session_id).await;
-        use openbitfun_agent_runtime::thread_goal::goal_objective_from_prompt;
+        use obf_agent_runtime::host::thread_goal::goal_objective_from_prompt;
         let Some(objective) = goal_objective_from_prompt(prompt) else {
             return Ok(None);
         };
@@ -6240,7 +6240,7 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
             .load_active_thread_goal(session_id)
             .await?
             .is_some_and(|goal| {
-                openbitfun_agent_runtime::thread_goal::goal_continuation_matches(&goal, metadata)
+                obf_agent_runtime::host::thread_goal::goal_continuation_matches(&goal, metadata)
             }))
     }
 
@@ -15425,13 +15425,13 @@ fn runtime_port_error_preserving_message(
 }
 
 fn user_input_port_error(
-    error: openbitfun_agent_runtime::user_questions::UserInputSendError,
+    error: obf_agent_runtime::host::user_questions::UserInputSendError,
 ) -> openbitfun_runtime_ports::PortError {
     let kind = match &error {
-        openbitfun_agent_runtime::user_questions::UserInputSendError::MissingChannel { .. } => {
+        obf_agent_runtime::host::user_questions::UserInputSendError::MissingChannel { .. } => {
             openbitfun_runtime_ports::PortErrorKind::NotFound
         }
-        openbitfun_agent_runtime::user_questions::UserInputSendError::ChannelClosed { .. } => {
+        obf_agent_runtime::host::user_questions::UserInputSendError::ChannelClosed { .. } => {
             openbitfun_runtime_ports::PortErrorKind::Cancelled
         }
     };
@@ -15922,12 +15922,12 @@ impl openbitfun_runtime_ports::AgentSessionModePort for ConversationCoordinator 
 
 #[async_trait::async_trait]
 #[async_trait::async_trait]
-impl openbitfun_agent_runtime::sdk::AgentSessionRestorePort for ConversationCoordinator {
+impl obf_agent_runtime::host::AgentSessionRestorePort for ConversationCoordinator {
     async fn restore_session(
         &self,
-        request: openbitfun_agent_runtime::sdk::AgentSessionRestoreRequest,
+        request: obf_agent_runtime::host::AgentSessionRestoreRequest,
     ) -> openbitfun_runtime_ports::PortResult<
-        openbitfun_agent_runtime::sdk::AgentSessionRestoreResult,
+        obf_agent_runtime::host::AgentSessionRestoreResult,
     > {
         openbitfun_core_types::validate_session_id(&request.session_id).map_err(|message| {
             openbitfun_runtime_ports::PortError::new(
@@ -15953,7 +15953,7 @@ impl openbitfun_agent_runtime::sdk::AgentSessionRestorePort for ConversationCoor
         }
         .map_err(runtime_port_error_preserving_message)?;
 
-        Ok(openbitfun_agent_runtime::sdk::AgentSessionRestoreResult {
+        Ok(obf_agent_runtime::host::AgentSessionRestoreResult {
             session: openbitfun_runtime_ports::AgentSessionSummary {
                 session_id: session.session_id,
                 session_name: session.session_name,
@@ -16487,10 +16487,10 @@ impl openbitfun_runtime_ports::AgentUserShellCommandPort for ConversationCoordin
 }
 
 #[async_trait::async_trait]
-impl openbitfun_agent_runtime::sdk::AgentInteractionResponsePort for ConversationCoordinator {
+impl obf_agent_runtime::host::AgentInteractionResponsePort for ConversationCoordinator {
     async fn submit_user_answers(
         &self,
-        request: openbitfun_agent_runtime::sdk::AgentUserAnswersRequest,
+        request: obf_agent_runtime::host::AgentUserAnswersRequest,
     ) -> openbitfun_runtime_ports::PortResult<()> {
         crate::agentic::tools::user_input_manager::get_user_input_manager()
             .send_answer(&request.tool_id, request.answers)

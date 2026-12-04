@@ -134,7 +134,7 @@ fn flat_skill_data(
     content: &str,
     level: SkillLocation,
     slot: &str,
-) -> Result<SkillData, openbitfun_agent_runtime::skills::SkillParseError> {
+) -> Result<SkillData, obf_agent_runtime::host::skills::SkillParseError> {
     let stem = filename.strip_suffix(".md").unwrap_or(filename);
     let mut data = SkillRegistry::parse_skill_markdown(
         format!("{}/{stem}", directory.trim_end_matches(['/', '\\'])),

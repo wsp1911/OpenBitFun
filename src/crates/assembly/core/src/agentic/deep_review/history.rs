@@ -2,7 +2,7 @@
 
 use super::outcome::{persisted_review_target, ReviewOutcome, StoredReviewOutcome};
 use super::revision::PullRequestReviewRevision;
-use openbitfun_agent_runtime::deep_review::target_evidence::{
+use obf_agent_runtime::host::deep_review::target_evidence::{
     ReviewTargetEvidence, ReviewTargetEvidenceCompleteness, ReviewTargetEvidenceSource,
 };
 use openbitfun_services_core::session::{SessionMetadata, SessionRelationshipKind, TurnStatus};

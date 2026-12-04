@@ -4,30 +4,30 @@
 //! tool packs are moved out of the core facade.
 
 #[cfg(feature = "acp-bridge")]
-pub mod acp_tool_bridge;
-pub mod command_permission;
+pub use obf_agent_runtime::host::tools::acp_tool_bridge;
+pub use obf_agent_runtime::host::tools::command_permission;
 #[cfg(feature = "computer-use-contract")]
-pub mod computer_use;
+pub use obf_agent_runtime::host::tools::computer_use;
 #[cfg(feature = "computer-use-contract")]
-pub mod computer_use_control;
+pub use obf_agent_runtime::host::tools::computer_use_control;
 #[cfg(feature = "computer-use-contract")]
-pub mod computer_use_geometry;
+pub use obf_agent_runtime::host::tools::computer_use_geometry;
 #[cfg(feature = "computer-use-contract")]
-pub mod computer_use_permissions;
-pub mod deferred_tool;
+pub use obf_agent_runtime::host::tools::computer_use_permissions;
+pub use obf_agent_runtime::host::tools::deferred_tool;
 #[cfg(feature = "element-token")]
-pub mod element_token;
-pub mod execution_gate;
-pub mod file_guidance;
-pub mod framework;
-pub mod input_validator;
+pub use obf_agent_runtime::host::tools::element_token;
+pub use obf_agent_runtime::host::tools::execution_gate;
+pub use obf_agent_runtime::host::tools::file_guidance;
+pub use obf_agent_runtime::host::tools::framework;
+pub use obf_agent_runtime::host::tools::input_validator;
 #[cfg(feature = "mcp-bridge")]
-pub mod mcp_tool_bridge;
-pub mod permission_intent;
-pub mod ptc;
-pub mod tool_execution_presentation;
-pub mod tool_result_storage;
-pub mod tool_snapshot;
+pub use obf_agent_runtime::host::tools::mcp_tool_bridge;
+pub use obf_agent_runtime::host::tools::permission_intent;
+pub use obf_agent_runtime::host::tools::ptc;
+pub use obf_agent_runtime::host::tools::tool_execution_presentation;
+pub use obf_agent_runtime::host::tools::tool_result_storage;
+pub use obf_agent_runtime::host::tools::tool_snapshot;
 
 #[cfg(feature = "acp-bridge")]
 pub use acp_tool_bridge::{
@@ -149,4 +149,4 @@ pub use tool_snapshot::{
 };
 
 #[cfg(feature = "computer-use-contract")]
-pub mod computer_use_host;
+pub use obf_agent_runtime::host::tools::computer_use_host;

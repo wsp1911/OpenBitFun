@@ -17,7 +17,7 @@ use crate::agentic::tools::registry::ToolRegistry;
 use crate::agentic::tools::{ToolPipeline, ToolStateManager};
 use crate::infrastructure::PathManager;
 use crate::runtime_ownership::CoreRuntimeOwnership;
-use openbitfun_agent_runtime::permission::PermissionRequestManager;
+use obf_agent_runtime::host::permission::PermissionRequestManager;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;

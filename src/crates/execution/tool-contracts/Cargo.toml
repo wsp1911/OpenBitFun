@@ -11,6 +11,7 @@ name = "openbitfun_agent_tools"
 crate-type = ["rlib"]
 
 [dependencies]
+obf-agent-runtime.workspace = true
 serde = { workspace = true }
 sha2 = { workspace = true }
 serde_json = { workspace = true }
@@ -21,10 +22,10 @@ indexmap = { workspace = true }
 
 [features]
 default = []
-acp-bridge = []
-computer-use-contract = []
-element-token = []
-mcp-bridge = []
+acp-bridge = ["obf-agent-runtime/acp-bridge"]
+computer-use-contract = ["obf-agent-runtime/computer-use-contract"]
+element-token = ["obf-agent-runtime/element-token"]
+mcp-bridge = ["obf-agent-runtime/mcp-bridge"]
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt"] }

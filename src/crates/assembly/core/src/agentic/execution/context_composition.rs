@@ -3,8 +3,8 @@ use crate::agentic::core::{
     InternalReminderKind, Message, MessageContent, MessageRole, MessageSemanticKind,
 };
 use crate::util::{types::ToolDefinition, TokenCounter};
-use openbitfun_agent_runtime::prompt::PrependedPromptReminders;
-use openbitfun_agent_runtime::prompt_markup::render_system_reminder;
+use obf_agent_runtime::host::prompt::PrependedPromptReminders;
+use obf_agent_runtime::host::prompt_markup::render_system_reminder;
 use openbitfun_core_types::{UsageContextBreakdown, UsageContextCategory};
 use std::collections::BTreeMap;
 

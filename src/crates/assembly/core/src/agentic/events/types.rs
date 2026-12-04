@@ -3,7 +3,7 @@
 //! Uses openbitfun-events layer event definitions, extending core-specific functionality here
 
 use crate::agentic::core::SessionState;
-use openbitfun_agent_runtime::session_state::session_state_label_for_state;
+use obf_agent_runtime::host::session_state::session_state_label_for_state;
 
 // ============ Re-export events layer types ============
 pub use openbitfun_events::agentic::ErrorCategory;

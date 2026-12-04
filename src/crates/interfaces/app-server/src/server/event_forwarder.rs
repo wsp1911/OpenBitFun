@@ -6,7 +6,7 @@ use crate::schema::{
     PermissionEventNotification, ResyncDirective, SessionEventNotification,
 };
 use agent_client_protocol::{ConnectionTo, Result};
-use openbitfun_agent_runtime::sdk::PermissionRequestEvent;
+use obf_agent_runtime::host::PermissionRequestEvent;
 use openbitfun_app_server_protocol::external_source::ExternalSourceEventNotification;
 use std::sync::Arc;
 

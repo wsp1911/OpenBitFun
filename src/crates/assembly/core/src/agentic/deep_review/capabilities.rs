@@ -4,7 +4,7 @@ use crate::agentic::agents::{
 use crate::agentic::tools::framework::ToolUseContext;
 use crate::agentic::tools::implementations::skills::get_skill_registry;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
-use openbitfun_agent_runtime::skills::{SkillData, SkillInfo};
+use obf_agent_runtime::host::skills::{SkillData, SkillInfo};
 use sha2::{Digest, Sha256};
 
 const CAPABILITY_CATALOG_LIMIT: usize = 24;

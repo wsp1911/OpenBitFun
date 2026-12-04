@@ -12,7 +12,7 @@ use crate::agentic::tools::framework::{
 };
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use async_trait::async_trait;
-use openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY;
+use obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY;
 use serde_json::{json, Value};
 
 pub const NATIVE_UI_TOOL_NAME: &str = "NativeUI";

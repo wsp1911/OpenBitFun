@@ -3,7 +3,7 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
-use openbitfun_agent_runtime::sdk::{PermissionReply, PermissionRequest};
+use obf_agent_runtime::host::{PermissionReply, PermissionRequest};
 use serde::{Deserialize, Serialize};
 
 use super::protocol::{
@@ -2534,7 +2534,7 @@ mod tests {
     use crate::dispatch::protocol::{
         DispatchApprovalPolicy, DispatchSetupAuditEvent, DispatchSubmitRequest,
     };
-    use openbitfun_agent_runtime::sdk::{PermissionRequestSource, PermissionRequestSourceKind};
+    use obf_agent_runtime::host::{PermissionRequestSource, PermissionRequestSourceKind};
     use serde_json::Map;
 
     fn request(job_id: &str) -> DispatchSubmitRequest {

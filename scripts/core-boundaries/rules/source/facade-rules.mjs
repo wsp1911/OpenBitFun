@@ -3,12 +3,12 @@
 export const facadeOnlyFiles = [
   {
     path: 'src/crates/assembly/core/src/agentic/core/dialog_turn.rs',
-    importPrefix: 'openbitfun_agent_runtime::dialog_turn',
+    importPrefix: 'obf_agent_runtime::host::dialog_turn',
     reason: 'core dialog-turn facts path must only re-export the agent-runtime owner crate',
   },
   {
     path: 'src/crates/assembly/core/src/agentic/core/session.rs',
-    importPrefix: 'openbitfun_agent_runtime::session',
+    importPrefix: 'obf_agent_runtime::host::session',
     reason: 'core session facts path must only re-export the agent-runtime owner crate',
   },
   {

@@ -8,7 +8,7 @@ pub mod naming;
 mod offline_import;
 pub mod page;
 pub mod trajectory;
-pub mod types;
+pub use obf_agent_runtime::host::storage::session::types;
 mod write_lock;
 
 pub use layout::SessionStorageLayout;

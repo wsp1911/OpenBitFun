@@ -1,7 +1,7 @@
 use crate::service::config::global::GlobalConfigManager;
 use crate::service::config::types::{AgentProfileConfig, GlobalConfig};
 use crate::util::errors::OpenBitFunResult;
-use openbitfun_agent_runtime::permission::{
+use obf_agent_runtime::host::permission::{
     AUTO_APPROVE_ASK_CONTEXT_KEY, PERMISSION_MODE_CONTEXT_KEY,
 };
 use openbitfun_runtime_ports::{

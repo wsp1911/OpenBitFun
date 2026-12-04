@@ -6,13 +6,14 @@ edition.workspace = true
 description = "Tool permission contracts and pure policy evaluation shared by OpenBitFun hosts"
 
 [dependencies]
+obf-agent-core.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ts-rs = { workspace = true, optional = true }
 
 [features]
 default = []
-ts = ["dep:ts-rs"]
+ts = ["dep:ts-rs", "obf-agent-core/ts"]
 
 [lints]
 workspace = true

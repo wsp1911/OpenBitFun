@@ -10,7 +10,7 @@ use super::patch::write_patch_to_path;
 use super::patch::{git_diff_base, untracked_files};
 use super::verification::{changed_files, detect_verify_command, needs_change_baseline};
 use crate::diagnostics::ExitKind;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     PermissionDelegationContext, PermissionRequest, PermissionRequestSource,
     PermissionRequestSourceKind, PortError, PortErrorKind, RuntimeError,
 };
@@ -321,7 +321,7 @@ fn json_usage_accumulates_all_model_round_updates_for_the_turn() {
 
 #[test]
 fn observed_model_backfill_preserves_stored_smart_alias_when_release_is_closed() {
-    use openbitfun_agent_runtime::session::SessionConfig;
+    use obf_agent_runtime::host::session::SessionConfig;
     use openbitfun_core::agentic::execution::round_model_routing::configuration::routing_enabled;
 
     let stored = SessionConfig {

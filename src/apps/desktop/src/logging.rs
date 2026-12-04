@@ -603,11 +603,11 @@ const TARGET_LEVELS: &[(&str, log::LevelFilter)] = &[
         log::LevelFilter::Debug,
     ),
     (
-        "openbitfun_agent_runtime::event_queue",
+        "obf_agent_runtime::host::event_queue",
         log::LevelFilter::Debug,
     ),
     (
-        "openbitfun_agent_runtime::event_router",
+        "obf_agent_runtime::host::event_router",
         log::LevelFilter::Debug,
     ),
     ("hyper_util", log::LevelFilter::Info),

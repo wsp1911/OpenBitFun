@@ -23,7 +23,7 @@ openbitfun-link = { path = "../../crates/services/link" }
 # The backend protocol (OBP): listeners, scopes, the Link handshake and the
 # controller client, shared with the CLI host and the phone app.
 openbitfun-obp = { path = "../../crates/adapters/obp", features = ["server", "fleet"] }
-openbitfun-agent-runtime = { path = "../../crates/execution/agent-runtime", features = ["agent-runtime"] }
+obf-agent-runtime.workspace = true
 openbitfun-runtime-ports = { path = "../../crates/contracts/runtime-ports", features = ["agent-api", "permission", "workspace-ports"] }
 openbitfun-product-domains = { path = "../../crates/contracts/product-domains" }
 openbitfun-services-integrations = { path = "../../crates/services/services-integrations", features = ["miniapp-market", "skillhub", "remote-ssh-concrete", "speech-realtime"] }

@@ -7,8 +7,8 @@ use std::sync::{Arc, Mutex as StdMutex};
 use std::time::Duration;
 
 use futures_util::{stream::FuturesUnordered, FutureExt, StreamExt};
-use openbitfun_agent_runtime::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY;
+use obf_agent_runtime::host::{
     AgentDialogTurnRequest, AgentInputAttachment, AgentRuntime, AgentSessionCreateRequest,
     AgentSessionCreateResult, AgentSessionDeleteRequest, AgentSessionModelUpdateRequest,
     AgentSessionReleaseRequest, AgentSessionRestoreRequest, AgentSessionWorkspaceRequest,
@@ -18,7 +18,7 @@ use openbitfun_agent_runtime::sdk::{
     PermissionRequestEvent, PermissionRequestSourceKind, PortError, PortErrorKind, RuntimeError,
     TurnTokenUsage, AUTO_APPROVE_ASK_CONTEXT_KEY,
 };
-use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
 use openbitfun_core_types::ErrorCategory;
 use openbitfun_events::{AgenticEvent, ToolEventData};
 use tokio::sync::{mpsc, oneshot, Mutex, OwnedSemaphorePermit, Semaphore};
@@ -250,7 +250,7 @@ impl SessionLease {
     }
 }
 
-use openbitfun_agent_runtime::structured_output::OutputSchema;
+use obf_agent_runtime::host::structured_output::OutputSchema;
 
 struct SubmittedQuery {
     outcome: DialogSubmitOutcome,
@@ -337,7 +337,7 @@ impl SdkHostConnection {
         Self {
             inner: Arc::new(ConnectionInner {
                 runtime,
-                runtime_version: env!("CARGO_PKG_VERSION"),
+                runtime_version: obf_agent_runtime::host::AgentRuntimeSdkCompatibility::current().crate_version,
                 workspaces,
                 output,
                 temporary_model_installer,
@@ -2433,7 +2433,7 @@ impl SdkHostConnection {
         cwd: Option<&str>,
         session_budget: OwnedSemaphorePermit,
         lifetime: SessionLifetime,
-    ) -> Result<openbitfun_agent_runtime::sdk::AgentSessionCreateResult, RuntimeError> {
+    ) -> Result<obf_agent_runtime::host::AgentSessionCreateResult, RuntimeError> {
         let workspace = match cwd {
             Some(cwd) => self.inner.workspaces.workspace_for_cwd(cwd).await?,
             None => self.inner.workspaces.default_workspace().clone(),
@@ -3768,7 +3768,7 @@ mod runtime_error_tests {
         QueryOutputAttempt,
     };
     use crate::protocol::{ErrorCode, RecoveryAction};
-    use openbitfun_agent_runtime::sdk::{PortError, PortErrorKind, RuntimeError};
+    use obf_agent_runtime::host::{PortError, PortErrorKind, RuntimeError};
 
     #[test]
     fn local_image_input_accepts_supported_paths_and_rejects_urls() {

@@ -3,13 +3,13 @@ use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{anyhow, bail, Context, Result};
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentDialogSteerRequest, AgentDialogTurnRequest, AgentSessionCreateRequest,
     AgentSessionModelSelection, AgentSessionModelSelectionUpdateRequest,
     AgentSessionRestoreRequest, AgentTurnCancellationRequest, AgentTurnSettlementRequest,
     PermissionReply, PermissionReplySource, PermissionRequest, PermissionRequestEvent,
 };
-use openbitfun_agent_runtime::thread_goal::{ThreadGoalRunDisposition, ThreadGoalRunTracker};
+use obf_agent_runtime::host::thread_goal::{ThreadGoalRunDisposition, ThreadGoalRunTracker};
 use openbitfun_events::{project_agentic_frontend_event, AgenticEvent};
 use openbitfun_runtime_ports::{
     AgentSubmissionSource, DialogSubmissionPolicy, SessionExecutionTarget,
@@ -231,7 +231,7 @@ async fn run_inner(store: &DispatchStore, job_id: &str) -> Result<()> {
 
     let mut goal_run = ThreadGoalRunTracker::new(
         agent_runtime
-            .get_thread_goal(openbitfun_agent_runtime::sdk::AgentThreadGoalGetRequest {
+            .get_thread_goal(obf_agent_runtime::host::AgentThreadGoalGetRequest {
                 session_id: job.request.session_id.clone(),
                 workspace_path: workspace_path.clone(),
                 remote_connection_id: None,
@@ -304,7 +304,7 @@ async fn run_inner(store: &DispatchStore, job_id: &str) -> Result<()> {
     // The question mailbox (`user_question_mailbox_v1`): only for a job whose
     // controller opted in; otherwise AskUserQuestion is unavailable.
     let questions_enabled = job.request.user_questions;
-    let question_manager = openbitfun_agent_runtime::user_questions::get_user_input_manager();
+    let question_manager = obf_agent_runtime::host::user_questions::get_user_input_manager();
     let mut question_changes = question_manager.subscribe_changes();
     let mut mailbox_questions = HashSet::new();
     let mut mailbox_tick = tokio::time::interval(Duration::from_millis(200));
@@ -480,7 +480,7 @@ async fn run_inner(store: &DispatchStore, job_id: &str) -> Result<()> {
 async fn handle_permission(
     store: &DispatchStore,
     job_id: &str,
-    runtime: &openbitfun_agent_runtime::sdk::AgentRuntime,
+    runtime: &obf_agent_runtime::host::AgentRuntime,
     session_id: &str,
     turn_id: &str,
     request: PermissionRequest,
@@ -527,7 +527,7 @@ async fn handle_permission(
 async fn process_mailboxes(
     store: &DispatchStore,
     job_id: &str,
-    runtime: &openbitfun_agent_runtime::sdk::AgentRuntime,
+    runtime: &obf_agent_runtime::host::AgentRuntime,
     session_id: &str,
     turn_id: &str,
 ) -> Result<Option<(DispatchJobState, Option<String>)>> {
@@ -597,7 +597,7 @@ async fn process_mailboxes(
 fn sync_question_mailbox(
     store: &DispatchStore,
     job_id: &str,
-    manager: &openbitfun_agent_runtime::user_questions::UserInputManager,
+    manager: &obf_agent_runtime::host::user_questions::UserInputManager,
     scope: &JobEventScope,
     known: &mut HashSet<String>,
 ) -> Result<()> {
@@ -643,7 +643,7 @@ fn sync_question_mailbox(
 fn apply_question_answers(
     store: &DispatchStore,
     job_id: &str,
-    manager: &openbitfun_agent_runtime::user_questions::UserInputManager,
+    manager: &obf_agent_runtime::host::user_questions::UserInputManager,
     known: &mut HashSet<String>,
 ) -> Result<()> {
     for answer in store.list_question_answers(job_id)? {
@@ -683,7 +683,7 @@ pub(super) fn question_title(questions: &serde_json::Value) -> String {
 }
 
 async fn cancel_turn(
-    runtime: &openbitfun_agent_runtime::sdk::AgentRuntime,
+    runtime: &obf_agent_runtime::host::AgentRuntime,
     session_id: &str,
     turn_id: &str,
     reason: &str,

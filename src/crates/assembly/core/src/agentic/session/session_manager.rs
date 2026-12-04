@@ -60,7 +60,7 @@ use crate::util::sanitize_plain_model_output;
 use crate::util::timing::elapsed_ms_u64;
 use dashmap::DashMap;
 use log::{debug, error, info, warn};
-use openbitfun_agent_runtime::session::{
+use obf_agent_runtime::host::session::{
     residency::{SessionResidency, SessionUnloadEffects},
     storage::{StorageBindings, StorageClaim},
 };
@@ -1678,7 +1678,7 @@ impl SessionManager {
     }
 
     fn build_messages_from_turns(turns: &[DialogTurnData]) -> Vec<Message> {
-        openbitfun_agent::records::build_messages_from_turns(turns)
+        obf_agent_runtime::records::build_messages_from_turns(turns)
     }
 
     async fn rebuild_messages_from_turns(
@@ -6695,7 +6695,7 @@ impl SessionManager {
             }
             None => None,
         };
-        let mut messages = openbitfun_agent::records::restore_history(&persisted_turns, snapshot);
+        let mut messages = obf_agent_runtime::records::restore_history(&persisted_turns, snapshot);
         debug!(
             "Session restore phase completed: session_id={}, phase=load_context_snapshot, snapshot_turn_index={:?}, message_count={}, duration_ms={}",
             session_id, latest_turn_index, messages.len(), elapsed_ms_u64(context_snapshot_started_at)
@@ -6718,7 +6718,7 @@ impl SessionManager {
             .persistence_manager
             .native_tool_journal(session_storage_path, session_id);
         let repaired_incomplete_tool_calls = !tokio::fs::try_exists(native_journal).await?
-            && openbitfun_agent_runtime::message::normalization::normalize_after_interruption(
+            && obf_agent_runtime::host::message::normalization::normalize_after_interruption(
                 &mut messages,
             );
         if repaired_incomplete_tool_calls {
@@ -8305,7 +8305,7 @@ impl SessionManager {
         turn_id: &str,
         timestamp: u64,
     ) -> Vec<ModelRoundData> {
-        openbitfun_agent::records::build_model_rounds_from_messages(messages, turn_id, timestamp)
+        obf_agent_runtime::records::build_model_rounds_from_messages(messages, turn_id, timestamp)
     }
 
     /// Read the canonical turn from its durable or temporary owner.
@@ -9158,7 +9158,7 @@ impl SessionManager {
                 round_index: first_round_index,
                 round_group_id: None,
                 timestamp: completion_timestamp,
-                text_items: vec![openbitfun_agent::records::make_text_item(
+                text_items: vec![obf_agent_runtime::records::make_text_item(
                     &format!("{turn_id}-round-{first_round_index}-text-0"),
                     &final_response,
                     completion_timestamp,
@@ -9559,7 +9559,7 @@ impl SessionManager {
                 OpenBitFunError::NotFound(format!("Dialog turn not found: {turn_id}"))
             })?;
         let original_turn = turn.clone();
-        let native = openbitfun_agent::recovery::RoundRecord::load(
+        let native = obf_agent_runtime::recovery::RoundRecord::load(
             &self
                 .persistence_manager
                 .native_tool_journal(&workspace_path, session_id),

@@ -9,7 +9,7 @@ use crate::agentic::tools::tool_context_runtime;
 use crate::agentic::tools::ToolRuntimeRestrictions;
 use crate::agentic::workspace::WorkspaceServices;
 use crate::agentic::WorkspaceBinding;
-pub use openbitfun_agent_runtime::skill_agent_snapshot::{
+pub use obf_agent_runtime::host::skill_agent_snapshot::{
     build_skill_agent_tool_listing_sections_from_snapshot, diff_skill_agent_snapshot,
     render_full_agent_listing_body, render_full_skill_listing_body, AgentSnapshotEntry,
     DeferredToolSnapshotEntry, SkillAgentDiff, SkillSnapshotEntry, TurnSkillAgentSnapshot,
@@ -219,7 +219,7 @@ async fn load_skill_entries(
         }
     };
 
-    openbitfun_agent_runtime::skills::filter_implicit_image_skills(
+    obf_agent_runtime::host::skills::filter_implicit_image_skills(
         skills,
         image_generation_available,
     )

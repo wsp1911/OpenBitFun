@@ -1,6 +1,6 @@
 use anyhow::{anyhow, Context, Result};
 use async_trait::async_trait;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentModeCatalogQuery, AgentRuntime, AgentSessionDeleteRequest,
     AgentSessionForkBeforeTurnRequest, AgentSessionForkRequest, AgentSessionRenameRequest,
     AgentSessionRestoreRequest, AgentUserAnswersRequest, DialogSubmitOutcome, PermissionRequest,
@@ -578,7 +578,7 @@ impl RuntimeIpcRequestHandler for SharedRuntimeHandler {
                 .steer_dialog_turn(request)
                 .await
                 .map(|outcome| match outcome {
-                    openbitfun_agent_runtime::sdk::DialogSteerOutcome::Buffered {
+                    obf_agent_runtime::host::DialogSteerOutcome::Buffered {
                         session_id,
                         turn_id,
                         steering_id,
@@ -714,9 +714,9 @@ impl RuntimeIpcRequestHandler for SharedRuntimeHandler {
 }
 
 fn runtime_session_state(
-    state: openbitfun_agent_runtime::sdk::SessionState,
+    state: obf_agent_runtime::host::SessionState,
 ) -> RuntimeSessionState {
-    use openbitfun_agent_runtime::sdk::{ProcessingPhase, SessionState};
+    use obf_agent_runtime::host::{ProcessingPhase, SessionState};
 
     match state {
         SessionState::Idle => RuntimeSessionState::Idle,
@@ -1479,7 +1479,7 @@ mod tests {
         runtime_ipc_error, subscribe_session_events, SessionEventSenders, SubagentRoute,
         SubagentRoutes, EVENT_BUFFER,
     };
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         AgentRuntimeBuilder, AgentSessionCreateRequest, AgentSessionCreateResult,
         AgentSessionDeleteRequest, AgentSessionListRequest, AgentSessionManagementPort,
         AgentSessionRenameRequest, AgentSessionSummary, AgentSessionWorkspaceBinding,
@@ -1653,7 +1653,7 @@ mod tests {
 
     #[tokio::test]
     async fn shared_question_interaction_and_dismissal_use_the_runtime_mailbox() {
-        use openbitfun_agent_runtime::user_questions::{
+        use obf_agent_runtime::host::user_questions::{
             get_user_input_manager, PendingUserQuestion,
         };
         use openbitfun_agent_runtime_ipc::{RuntimeIpcOperation, RuntimeIpcRequestHandler};
@@ -2065,7 +2065,7 @@ mod tests {
             },
             PermissionRequestEvent::Replied {
                 request_id: request.request_id,
-                reply: openbitfun_agent_runtime::sdk::PermissionReply::Once,
+                reply: obf_agent_runtime::host::PermissionReply::Once,
                 source: PermissionReplySource::User,
             },
         ];

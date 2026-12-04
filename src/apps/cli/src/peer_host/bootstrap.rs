@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use openbitfun_agent_runtime::sdk::SessionEventJournal;
+use obf_agent_runtime::host::SessionEventJournal;
 use openbitfun_core::service::filesystem::FileSystemServiceFactory;
 use openbitfun_core::service::search::{self, WorkspaceSearchService};
 use openbitfun_core::service::session_projection_store::{

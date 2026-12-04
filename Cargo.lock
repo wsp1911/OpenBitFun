@@ -5432,6 +5432,89 @@ dependencies = [
 ]
 
 [[package]]
+name = "obf-agent-core"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "146ac2a1f9829c6476f0556856c1f8f7ce0eb740f94f2786dae9609834e88347"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "futures",
+ "jsonrepair-rs",
+ "log",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "ts-rs",
+ "uuid",
+]
+
+[[package]]
+name = "obf-agent-providers"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "14821a1b91a78383e9f3274e1d1c446e4acd4658556d9c1eb72443dcc57f2325"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "chrono",
+ "eventsource-stream",
+ "futures",
+ "hex",
+ "log",
+ "obf-agent-core",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "tokio-stream",
+ "tokio-tungstenite 0.29.0",
+ "tokio-util",
+ "urlencoding",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "obf-agent-runtime"
+version = "0.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2a53c520a76b184fc3878020469cd2be30057092281a0a270ccb2e6428f18a8"
+dependencies = [
+ "anyhow",
+ "async-trait",
+ "cap-std",
+ "chrono",
+ "dashmap",
+ "dunce",
+ "fs2",
+ "futures",
+ "hex",
+ "indexmap 2.14.0",
+ "jsonschema",
+ "libc",
+ "log",
+ "obf-agent-core",
+ "obf-agent-providers",
+ "regex",
+ "rusqlite",
+ "schemars 1.2.2",
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sha2",
+ "similar",
+ "thiserror 2.0.19",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "windows 0.61.3",
+]
+
+[[package]]
 name = "objc"
 version = "0.2.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5632,7 +5715,7 @@ dependencies = [
  "dirs 6.0.0",
  "futures",
  "log",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-agent-tools",
  "openbitfun-core",
  "openbitfun-core-types",
@@ -5652,23 +5735,7 @@ dependencies = [
 name = "openbitfun-agent"
 version = "2.0.0"
 dependencies = [
- "anyhow",
- "async-trait",
- "futures",
- "openbitfun-agent-runtime",
- "openbitfun-agent-stream",
- "openbitfun-ai-adapters",
- "openbitfun-core-types",
- "openbitfun-events",
- "openbitfun-runtime-ports",
- "openbitfun-services-core",
- "schemars 1.2.2",
- "serde",
- "serde_json",
- "tokio",
- "tokio-util",
- "tool-runtime",
- "uuid",
+ "obf-agent-runtime",
 ]
 
 [[package]]
@@ -5685,6 +5752,7 @@ dependencies = [
  "jsonschema",
  "libc",
  "log",
+ "obf-agent-runtime",
  "openbitfun-agent-stream",
  "openbitfun-agent-tools",
  "openbitfun-core-types",
@@ -5732,6 +5800,7 @@ dependencies = [
  "futures",
  "jsonrepair-rs",
  "log",
+ "obf-agent-runtime",
  "openbitfun-agent-tools",
  "openbitfun-core-types",
  "openbitfun-events",
@@ -5749,6 +5818,7 @@ version = "2.0.0"
 dependencies = [
  "async-trait",
  "indexmap 2.14.0",
+ "obf-agent-runtime",
  "openbitfun-core-types",
  "openbitfun-runtime-ports",
  "serde",
@@ -5804,7 +5874,7 @@ dependencies = [
  "async-trait",
  "dunce",
  "log",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-app-server-client",
  "openbitfun-app-server-protocol",
  "openbitfun-core",
@@ -5882,9 +5952,9 @@ dependencies = [
  "image 0.25.10",
  "libc",
  "minisign-verify",
+ "obf-agent-runtime",
  "once_cell",
  "openbitfun-acp",
- "openbitfun-agent-runtime",
  "openbitfun-agent-runtime-ipc",
  "openbitfun-agent-tools",
  "openbitfun-app-server",
@@ -6027,9 +6097,8 @@ dependencies = [
  "log",
  "md5",
  "notify",
- "openbitfun-agent",
+ "obf-agent-runtime",
  "openbitfun-agent-content",
- "openbitfun-agent-runtime",
  "openbitfun-agent-stream",
  "openbitfun-agent-tools",
  "openbitfun-agent-workflows",
@@ -6083,6 +6152,7 @@ dependencies = [
 name = "openbitfun-core-types"
 version = "2.0.0"
 dependencies = [
+ "obf-agent-core",
  "serde",
  "serde_json",
  "ts-rs",
@@ -6127,11 +6197,11 @@ dependencies = [
  "log",
  "mime_guess",
  "minisign-verify",
+ "obf-agent-runtime",
  "objc2 0.6.4",
  "objc2-app-kit",
  "objc2-foundation",
  "openbitfun-acp",
- "openbitfun-agent-runtime",
  "openbitfun-agent-tools",
  "openbitfun-computer-use",
  "openbitfun-core",
@@ -6201,6 +6271,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "log",
+ "obf-agent-core",
  "openbitfun-core-types",
  "serde",
  "serde_json",
@@ -6502,6 +6573,7 @@ dependencies = [
 name = "openbitfun-permission-contracts"
 version = "2.0.0"
 dependencies = [
+ "obf-agent-core",
  "serde",
  "serde_json",
  "ts-rs",
@@ -6537,7 +6609,7 @@ name = "openbitfun-product-capabilities"
 version = "2.0.0"
 dependencies = [
  "async-trait",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-runtime-ports",
  "openbitfun-runtime-services",
  "openbitfun-tool-packs",
@@ -6620,6 +6692,7 @@ version = "2.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "obf-agent-core",
  "openbitfun-core-types",
  "openbitfun-permission-contracts",
  "serde",
@@ -6636,6 +6709,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "log",
+ "obf-agent-runtime",
  "openbitfun-events",
  "openbitfun-runtime-ports",
  "serde",
@@ -6650,7 +6724,7 @@ version = "2.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-core-types",
  "openbitfun-events",
  "openbitfun-runtime-ports",
@@ -6670,7 +6744,7 @@ dependencies = [
  "anyhow",
  "async-trait",
  "futures-util",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-core",
  "openbitfun-sdk-host",
  "openbitfun-services-core",
@@ -6699,7 +6773,7 @@ dependencies = [
  "futures",
  "futures-util",
  "log",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-app-server",
  "openbitfun-core",
  "openbitfun-events",
@@ -6732,6 +6806,7 @@ dependencies = [
  "image 0.25.10",
  "libc",
  "log",
+ "obf-agent-runtime",
  "openbitfun-core-types",
  "openbitfun-events",
  "openbitfun-runtime-ports",
@@ -6783,7 +6858,7 @@ dependencies = [
  "mac_address",
  "md5",
  "notify",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-agent-tools",
  "openbitfun-agent-workflows",
  "openbitfun-core-types",

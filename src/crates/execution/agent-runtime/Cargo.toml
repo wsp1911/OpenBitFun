@@ -47,6 +47,7 @@ native-hook-runtime = [
     "tokio/time",
 ]
 agent-runtime = [
+    "dep:obf-agent-runtime",
     "account-routing",
     "definition-contracts",
     "native-hook-runtime",
@@ -75,6 +76,7 @@ agent-runtime = [
 ]
 
 [dependencies]
+obf-agent-runtime = { workspace = true, optional = true }
 jsonschema = { workspace = true, optional = true }
 async-trait = { workspace = true, optional = true }
 openbitfun-agent-stream = { version = "2.0.0", path = "../agent-stream", optional = true }

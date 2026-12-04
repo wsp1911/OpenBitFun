@@ -6,7 +6,7 @@ use agent_client_protocol::schema::{
 };
 use agent_client_protocol::{Client, ConnectionTo, Error, Result};
 use log::warn;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentDialogTurnRequest, AgentSessionEventReceiver, AgentSubmissionSource,
     AgentTurnCancellationRequest, DialogSubmissionPolicy, DialogSubmitOutcome, PermissionReply,
     PermissionRequest, PermissionRequestEvent, PermissionRequestEventReceiver,
@@ -418,7 +418,7 @@ async fn handle_permission_request(
 
 #[cfg(test)]
 mod tests {
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         AgentInputAttachment, AgentSubmissionSource, DialogSubmitOutcome,
         PermissionDelegationContext, PermissionRequest, PermissionRequestSource,
         PermissionRequestSourceKind,

@@ -5254,7 +5254,7 @@ mod parse_command_tests {
 
     #[tokio::test]
     async fn bot_partial_answer_stops_unattended_timeout() {
-        use openbitfun_agent_runtime::user_questions::{
+        use obf_agent_runtime::host::user_questions::{
             get_user_input_manager, PendingUserQuestion,
         };
         let manager = get_user_input_manager();

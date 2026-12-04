@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 #[test]
 fn desktop_cards_turn_origin_survives_recovery_without_tainting_local_turns() {
-    use openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
+    use obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY;
     use std::collections::HashMap;
 
     // A legacy/local payload has no source marker. New host-stamped

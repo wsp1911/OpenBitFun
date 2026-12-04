@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use openbitfun_agent_runtime::sdk::{PortErrorKind, RuntimeError};
+use obf_agent_runtime::host::{PortErrorKind, RuntimeError};
 use openbitfun_agent_runtime_ipc::{RuntimeIpcClientError, RuntimeIpcErrorCode};
 
 pub(crate) const EXIT_LINE_PREFIX: &str = "OPENBITFUN_EXIT: ";
@@ -117,7 +117,7 @@ pub(crate) fn emit_exit_diagnostic(kind: ExitKind, detail: &str, ctx: &ExitConte
 #[cfg(test)]
 mod tests {
     use super::*;
-    use openbitfun_agent_runtime::sdk::{PortError, PortErrorKind, RuntimeError};
+    use obf_agent_runtime::host::{PortError, PortErrorKind, RuntimeError};
     use openbitfun_agent_runtime_ipc::{
         RuntimeIpcClientError, RuntimeIpcError, RuntimeIpcErrorCode,
     };

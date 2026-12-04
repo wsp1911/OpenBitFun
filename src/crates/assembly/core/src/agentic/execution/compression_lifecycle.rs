@@ -196,10 +196,10 @@ impl ExecutionEngine {
             )
             .await;
             let prefetched = match claim {
-                Some(openbitfun_agent_runtime::compression_prefetch::PrefetchClaim::Ready(
+                Some(obf_agent_runtime::host::compression_prefetch::PrefetchClaim::Ready(
                     candidate,
                 )) => candidate,
-                Some(openbitfun_agent_runtime::compression_prefetch::PrefetchClaim::Waiting(
+                Some(obf_agent_runtime::host::compression_prefetch::PrefetchClaim::Waiting(
                     task,
                 )) => task.wait().await.map_err(|_| {
                     OpenBitFunError::AIClient(

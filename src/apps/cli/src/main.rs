@@ -1401,7 +1401,7 @@ async fn resolve_startup_session_override(
             .map(|s| s.session_id.clone())
             .ok_or_else(|| anyhow!("No history sessions for current project"));
     }
-    openbitfun_agent_runtime::session_control::validate_session_id(session_spec)
+    obf_agent_runtime::host::session_control::validate_session_id(session_spec)
         .map_err(anyhow::Error::msg)?;
     Ok(session_spec.to_string())
 }

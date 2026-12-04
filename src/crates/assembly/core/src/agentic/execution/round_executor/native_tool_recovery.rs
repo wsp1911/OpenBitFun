@@ -1,7 +1,7 @@
 use super::*;
 use crate::agentic::tools::pipeline::NativeToolCall;
 use crate::service::config::types::GlobalConfig;
-use openbitfun_agent::recovery::{BatchJournal, RoundRecord};
+use obf_agent_runtime::recovery::{BatchJournal, RoundRecord};
 
 pub(crate) const RESUMING_NATIVE_TOOL_TURN: &str = "resuming_native_tool_turn";
 
@@ -177,7 +177,7 @@ impl RoundExecutor {
             tool_calls: calls,
             tool_result_messages: results.into_iter().skip(checkpointed).collect(),
             has_more_rounds: true,
-            finish_reason: openbitfun_agent_runtime::events::FinishReason::ToolCalls,
+            finish_reason: obf_agent_runtime::host::events::FinishReason::ToolCalls,
             usage: None,
             provider_metadata: None,
             partial_recovery_reason: None,

@@ -1,4 +1,4 @@
-use openbitfun_agent_runtime::native_hooks::RuntimeHookCommitToken;
+use obf_agent_runtime::host::native_hooks::RuntimeHookCommitToken;
 use openbitfun_opencode_plugin_host::{
     BackendDiagnostic, BackendDiagnosticError, BackendDiagnosticEvent, BackendDiagnosticSeverity,
     PluginDeclaration, PluginHost, PluginHostConfig, PluginHostShutdownPolicy,
@@ -1387,7 +1387,7 @@ pub(crate) async fn plugin_host_instance_by_id(instance_id: &str) -> Option<Plug
 pub(crate) async fn plugin_hook_generation_for_agent(
     workspace_scope: &str,
     runtime_agent_key: &str,
-) -> Option<openbitfun_agent_runtime::native_hooks::PluginHookGenerationIdentity> {
+) -> Option<obf_agent_runtime::host::native_hooks::PluginHookGenerationIdentity> {
     let instances = PLUGIN_HOST_INSTANCES.get()?;
     instances
         .lock()
@@ -1402,7 +1402,7 @@ pub(crate) async fn plugin_hook_generation_for_agent(
                     .any(|key| key == runtime_agent_key)
         })
         .map(
-            |instance| openbitfun_agent_runtime::native_hooks::PluginHookGenerationIdentity {
+            |instance| obf_agent_runtime::host::native_hooks::PluginHookGenerationIdentity {
                 instance_id: instance.instance_id.clone(),
                 generation_key: instance.generation_key.clone(),
                 revision: instance.revision.clone(),

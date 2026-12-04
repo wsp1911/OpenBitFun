@@ -1,28 +1,6 @@
 # OpenBitFun in-process Rust SDK
 
-Use `openbitfun-agent` with the `in-process` feature to embed a text-model agent in a Rust application. This is the application-facing entry point for model configuration, tools, approvals, turn results, and saved local sessions. Host implementers who supply their own session and execution ports can use the preview `openbitfun_agent_runtime::sdk` facade with the `agent-runtime` feature. The other runtime modules, record projections, and lower-layer crates serve OpenBitFun assembly and evolve with the product.
-
-Earlier source checkouts used `LocalAgent` and `LocalSession`. Change the Cargo feature from `local` to `in-process` and update Rust imports to `Agent` and `Session`. Existing sessions reopen with the same workspace, data directory, and session ID.
-
-## Crate and feature boundaries for the first release
-
-| Consumer | Entry point | Compatibility scope |
-| --- | --- | --- |
-| Embedded application | `openbitfun-agent` with `in-process` | The crate-root exports for building agents, supplying models and tools, driving sessions, handling permissions, and inspecting turn outcomes and recovery. The independent consumer exercises this surface by package version. |
-| Custom runtime host | `openbitfun-agent-runtime` with `agent-runtime`, via `sdk` | Preview port-backed facade. Host authors supply the session, execution and service implementations. Pin the version while this facade evolves. |
-| Product assembly | `records`, `permissions`, `recovery`, the `permissions` and `recovery-records` features, and lower-level crate modules | Shared implementation and persistence helpers. Product and SDK releases must continue to read supported session data even when these Rust helpers change. |
-
-The runtime feature currently brings in the native Hook engine, including Tokio
-process support on supported hosts. Its builder and preview facade expose the
-hook registry. Embedding a model or tool does not register product hooks. Keep
-this dependency explicit for the first release. A future process-free profile
-would need to separate the registry contracts from command execution and build
-both the embedded consumer and a hook-enabled host independently.
-
-Application tools use `Tool::new` and `ToolContext`. Product-specific command
-permission rules, deferred catalog presentation and tool-path guidance belong
-to product assembly and its supporting crates. Packaging those crates as
-transitive dependencies grants no API stability commitment to their policies.
+Use `obf-agent-runtime` from crates.io to embed an agent or supply a product host through `obf_agent_runtime::host`. The SDK is maintained in [OpenBitFun-SDK](https://github.com/OpenBitFun-AI/OpenBitFun-SDK). Product assembly provides the session, tool and execution services used by the desktop, CLI and server.
 
 ### Turn control and structured results
 
@@ -33,7 +11,7 @@ a turn still waiting for admission. Cancelling it there can return
 `TurnOutcome::Cancelled` before a turn record is created.
 
 ```rust
-use openbitfun_agent::TurnEvent;
+use obf_agent_runtime::TurnEvent;
 
 let mut turn = session.start_turn(prompt, cancel).await;
 while let Some(event) = turn.next_event().await {
@@ -136,9 +114,7 @@ work=$(mktemp -d)
 python3 sdk/rust/verify.py "$work/rehearsal" --registry
 ```
 
-The registry rehearsal packages the exported dependency closure with Cargo, stages the archives in a private local registry, then installs `openbitfun-agent` by exact version into a new application. It checks the resolved source of every SDK dependency. Third-party dependencies use the configured Cargo registry. Omit `--registry` to exercise the path-dependency installation.
-
-This produces two sibling workspaces, `OpenBitFun-SDK/` and `consumer/`, and builds the consumer into a new `target/`. Each workspace has its own manifest and lockfile. Use `--offline` when the Cargo registry cache contains the locked dependencies for all target platforms. The rehearsal keeps these workspaces for inspection. The model fixture uses a local HTTP SSE endpoint and needs no API key.
+The rehearsal installs the crates.io runtime version from the product lockfile in an independent Cargo project and runs the loopback model fixture. Use `--offline` with a populated Cargo cache. The generated consumer and its target directory are available for host interoperability checks below.
 
 On macOS the consumer build and smoke run under a sandbox that denies access to the original checkout. The smoke process has an empty executable search path and can reach only loopback addresses under that sandbox. On other systems the script checks the Cargo graph and builds in a clean target directory. To verify physical isolation there, copy both workspaces to a machine or container with the checkout unmounted, then build and run the consumer there.
 
@@ -146,11 +122,11 @@ The fixture checks the tool call ID and random file contents in the second model
 
 ## Use the crate in another project
 
-From the product root, `python3 sdk/rust/export.py /path/to/new/OpenBitFun-SDK` exports the SDK alone. A sibling Rust project can depend on that workspace directly.
+Add the published runtime to the application manifest.
 
 ```toml
 [dependencies]
-openbitfun-agent = { path = "../OpenBitFun-SDK/src/crates/assembly/agent", features = ["in-process"] }
+obf-agent-runtime = "0.1.1"
 ```
 
 1. Call `Agent::open(workspace, data_root, model)` and `create_session(name)`. Persist the returned session ID.

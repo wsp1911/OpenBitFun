@@ -777,7 +777,7 @@ async fn adopt_target_jobs(
         ) {
             anyhow::bail!("dispatch target returned an invalid job state");
         }
-        openbitfun_agent_runtime::session_control::validate_session_id(&entry.session_id)
+        obf_agent_runtime::host::session_control::validate_session_id(&entry.session_id)
             .map_err(anyhow::Error::msg)?;
         let workspace_path = entry.workspace_path.trim();
         if !target_workspace_path_is_absolute(workspace_path) {

@@ -1,5 +1,5 @@
 //! Compatibility re-exports for scheduler turn outcome owner decisions.
 
-pub use openbitfun_agent_runtime::scheduler::{
+pub use obf_agent_runtime::host::scheduler::{
     TurnOutcome, TurnOutcomeQueueAction, TurnOutcomeStatus,
 };

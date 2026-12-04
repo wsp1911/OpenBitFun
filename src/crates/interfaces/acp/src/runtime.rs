@@ -13,7 +13,7 @@ use agent_client_protocol::{Client, ConnectionTo, Error, Result};
 use async_trait::async_trait;
 use dashmap::mapref::entry::Entry;
 use dashmap::DashMap;
-use openbitfun_agent_runtime::sdk::{AgentRuntime, PortErrorKind, RuntimeError};
+use obf_agent_runtime::host::{AgentRuntime, PortErrorKind, RuntimeError};
 use openbitfun_core::product_runtime::CoreAgentRuntimeCompatibility;
 use openbitfun_core::util::errors::OpenBitFunError;
 
@@ -292,7 +292,7 @@ impl AcpRuntime for OpenBitFunAcpRuntime {
 mod tests {
     use agent_client_protocol::schema::ErrorCode;
     use dashmap::DashMap;
-    use openbitfun_agent_runtime::sdk::{PortError, PortErrorKind, RuntimeError};
+    use obf_agent_runtime::host::{PortError, PortErrorKind, RuntimeError};
     use openbitfun_core::util::errors::OpenBitFunError;
 
     use super::{AcpSessionTransition, OpenBitFunAcpRuntime};

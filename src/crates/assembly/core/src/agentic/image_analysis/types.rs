@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub use openbitfun_agent_runtime::message::ImageContextData;
+pub use obf_agent_runtime::host::message::ImageContextData;
 
 /// Image analysis result
 #[derive(Debug, Clone, Serialize, Deserialize)]

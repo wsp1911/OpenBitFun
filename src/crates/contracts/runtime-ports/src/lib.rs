@@ -4,8 +4,6 @@
 //! This crate intentionally contains only DTOs and traits. It must not depend
 //! on concrete managers, platform adapters, `openbitfun-core`, or app crates.
 
-use serde::{Deserialize, Serialize};
-
 #[cfg(feature = "agent-api")]
 pub use openbitfun_core_types::{
     SessionExecutionTarget, SessionExecutionTargetKind, SessionExecutionTargetRequest,
@@ -13,33 +11,46 @@ pub use openbitfun_core_types::{
     WorktreeSummary,
 };
 
-#[cfg(feature = "hook-function-runtime")]
-mod hook_function;
-#[cfg(feature = "workspace-ports")]
-mod local_workspace_snapshot;
-#[cfg(feature = "permission")]
-mod permission;
-#[cfg(any(feature = "permission", feature = "agent-api"))]
-mod tool_recovery;
-#[cfg(any(feature = "permission", feature = "agent-api"))]
-pub use tool_recovery::*;
-#[cfg(feature = "plugin-runtime")]
-mod plugin;
-#[cfg(feature = "product-search")]
-mod product_search;
-#[cfg(feature = "ptc-runtime")]
-mod ptc_tool;
-#[cfg(feature = "script-tool-runtime")]
-mod script_tool;
-#[cfg(feature = "web-search-port")]
-mod web_search;
-#[cfg(feature = "hook-function-runtime")]
-pub use hook_function::*;
 #[cfg(feature = "workspace-ports")]
 pub use local_workspace_snapshot::{
     LocalWorkspaceSnapshotFileDiffStats, LocalWorkspaceSnapshotFileRequest,
     LocalWorkspaceSnapshotPort, LocalWorkspaceSnapshotSessionRequest, LocalWorkspaceSnapshotStats,
     LocalWorkspaceSnapshotTurnRequest,
+};
+#[cfg(feature = "workspace-ports")]
+use obf_agent_core::ports as local_workspace_snapshot;
+#[cfg(feature = "permission")]
+use obf_agent_core::ports as permission;
+#[cfg(feature = "plugin-runtime")]
+use obf_agent_core::ports as plugin;
+#[cfg(feature = "product-search")]
+use obf_agent_core::ports as product_search;
+#[cfg(feature = "ptc-runtime")]
+use obf_agent_core::ports as ptc_tool;
+#[cfg(feature = "script-tool-runtime")]
+use obf_agent_core::ports as script_tool;
+#[cfg(feature = "hook-function-runtime")]
+pub use obf_agent_core::ports::{
+    HookFunctionAfterOutput, HookFunctionAfterRequest, HookFunctionAfterResult,
+    HookFunctionAvailability, HookFunctionBeforeRequest, HookFunctionBeforeResult,
+    HookFunctionCancelRequest, HookFunctionCancelResult, HookFunctionConfigContribution,
+    HookFunctionConfigContributor, HookFunctionContributorOutcome, HookFunctionDiagnostic,
+    HookFunctionDiagnosticSeverity, HookFunctionDisposeRequest, HookFunctionDisposeResult,
+    HookFunctionGeneration, HookFunctionHookKind, HookFunctionPluginDeclaration,
+    HookFunctionPluginIdentity, HookFunctionRegistrationBatch, HookFunctionRegistrationSink,
+    HookFunctionReverseAsk, HookFunctionReverseMetadata, HookFunctionReverseReply,
+    HookFunctionReverseSink, HookFunctionRuntime, HookFunctionStartRequest,
+    HookFunctionToolAttachment, HookFunctionToolContext, HookFunctionToolRegistration,
+    HookFunctionToolRequest, HookFunctionToolResult,
+};
+#[cfg(any(feature = "permission", feature = "agent-api"))]
+pub use obf_agent_core::ports::{
+    InterruptedCall, NativeToolRecovery, ToolReconciliation, ToolRecovery, NATIVE_TOOL_RECOVERY_KEY,
+};
+#[cfg(feature = "web-search-port")]
+pub use obf_agent_core::ports::{
+    WebSearchError, WebSearchErrorKind, WebSearchProvider, WebSearchProviderId, WebSearchRequest,
+    WebSearchResponse, WebSearchResult,
 };
 #[cfg(feature = "product-search")]
 pub use openbitfun_core_types::product_search::{
@@ -98,278 +109,117 @@ pub use script_tool::{
     ScriptToolInvokeResponse, ScriptToolLoadRequest, ScriptToolLoadResponse, ScriptToolRuntime,
     ScriptToolRuntimeAvailability,
 };
-#[cfg(feature = "web-search-port")]
-pub use web_search::*;
 
-pub type PortResult<T> = Result<T, PortError>;
+pub use obf_agent_core::ports::{
+    AgentSubmissionSource, ConfigReadPort, DelegationPolicy, DelegationScope, DialogTriggerSource,
+    DynamicToolDescriptor, DynamicToolProvider, ExecTerminalSize, PortError, PortErrorKind,
+    PortResult, RelatedPath, RuntimeServiceCapability, RuntimeServicePort, SubagentContextMode,
+    ToolDecorator,
+};
 
-/// Source geometry for a fixed-size ExecCommand PTY replay.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ExecTerminalSize {
-    pub cols: u16,
-    pub rows: u16,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum PortErrorKind {
-    NotAvailable,
-    NotFound,
-    InvalidRequest,
-    PermissionDenied,
-    Cancelled,
-    Timeout,
-    SessionInUse,
-    CleanupRequired,
-    OutcomeUnknown,
-    Backend,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PortError {
-    pub kind: PortErrorKind,
-    pub message: String,
-}
-
-impl PortError {
-    pub fn new(kind: PortErrorKind, message: impl Into<String>) -> Self {
-        Self {
-            kind,
-            message: message.into(),
-        }
-    }
-}
-
-impl std::fmt::Display for PortError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:?}: {}", self.kind, self.message)
-    }
-}
-
-impl std::error::Error for PortError {}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum RuntimeServiceCapability {
-    FileSystem,
-    Workspace,
-    SessionStore,
-    Permission,
-    Events,
-    Clock,
-    Terminal,
-    RemoteExec,
-    Network,
-    Git,
-    McpCatalog,
-    RemoteConnection,
-    RemoteWorkspace,
-    RemoteProjection,
-    RemoteCapabilities,
-    PtcRuntime,
-}
-
-impl RuntimeServiceCapability {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::FileSystem => "filesystem",
-            Self::Workspace => "workspace",
-            Self::SessionStore => "session_store",
-            Self::Permission => "permission",
-            Self::Events => "events",
-            Self::Clock => "clock",
-            Self::Terminal => "terminal",
-            Self::RemoteExec => "remote_exec",
-            Self::Network => "network",
-            Self::Git => "git",
-            Self::McpCatalog => "mcp_catalog",
-            Self::RemoteConnection => "remote_connection",
-            Self::RemoteWorkspace => "remote_workspace",
-            Self::RemoteProjection => "remote_projection",
-            Self::RemoteCapabilities => "remote_capabilities",
-            Self::PtcRuntime => "ptc_runtime",
-        }
-    }
-}
-
-impl std::fmt::Display for RuntimeServiceCapability {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-pub trait RuntimeServicePort: Send + Sync {
-    fn capability(&self) -> RuntimeServiceCapability;
-}
-
-#[cfg(feature = "agent-api")]
-mod agent_api;
-#[cfg(feature = "git-port")]
-mod git_port;
-#[cfg(feature = "remote-exec-port")]
-mod remote_exec_port;
-#[cfg(feature = "remote-workspace-ports")]
-mod remote_workspace_ports;
-#[cfg(feature = "runtime-event-port")]
-mod runtime_event_port;
-mod service_markers;
-#[cfg(feature = "terminal-port")]
-mod terminal_port;
 #[cfg(feature = "tool-runtime-handles")]
-mod tool_runtime_handles;
-#[cfg(feature = "workspace-ports")]
-mod workspace_ports;
-
+pub use obf_agent_core::ports::ToolRuntimeHandles;
 #[cfg(feature = "agent-api")]
-pub use agent_api::*;
+pub use obf_agent_core::ports::{
+    agent_workspace_references_from_metadata, put_agent_workspace_references,
+    resolve_dialog_submit_queue_action, should_skip_agent_session_reply,
+    should_suppress_agent_session_cancelled_reply, validate_thread_goal_objective,
+    AgentBackgroundResultRequest, AgentContextReloadPort, AgentContextReloadRequest,
+    AgentContextReloadTarget, AgentDialogPrependedReminder, AgentDialogSteerRequest,
+    AgentDialogTurnExecution, AgentDialogTurnPort, AgentDialogTurnRecoveryOutcome,
+    AgentDialogTurnRecoveryRequest, AgentDialogTurnRequest, AgentInputAttachment,
+    AgentInteractionResponsePort, AgentLifecycleDeliveryPort, AgentLocalCommandTurnPort,
+    AgentLocalCommandTurnRecordRequest, AgentLocalCommandTurnRecordResult,
+    AgentMessageWorkspaceReferencesRequest, AgentModeCatalogEntry, AgentModeCatalogPort,
+    AgentModeCatalogQuery, AgentSessionArchiveRequest, AgentSessionArchiveStateRequest,
+    AgentSessionClosePort, AgentSessionCompactionPort, AgentSessionCompactionRequest,
+    AgentSessionCompactionResult, AgentSessionComposerUpdate, AgentSessionCreateRequest,
+    AgentSessionCreateResult, AgentSessionDeleteRequest, AgentSessionForkAtTurnRequest,
+    AgentSessionForkBeforeTurnRequest, AgentSessionForkPort, AgentSessionForkRequest,
+    AgentSessionForkResult, AgentSessionLifecycleStatus, AgentSessionLineageCancellationRequest,
+    AgentSessionLineageEntry, AgentSessionLineageInspection, AgentSessionLineagePort,
+    AgentSessionLineageRequest, AgentSessionLineageSnapshot, AgentSessionLineageTranscriptRequest,
+    AgentSessionListRequest, AgentSessionManagementPort, AgentSessionModePort,
+    AgentSessionModeUpdateRequest, AgentSessionModelPort, AgentSessionModelSelection,
+    AgentSessionModelSelectionUpdateRequest, AgentSessionModelTargetSelection,
+    AgentSessionModelUpdateRequest, AgentSessionReleaseRequest, AgentSessionRenameRequest,
+    AgentSessionReplyRoute, AgentSessionRevertPort, AgentSessionRevertRequest,
+    AgentSessionRevertResult, AgentSessionRollbackToTurnOutcome, AgentSessionRollbackToTurnRequest,
+    AgentSessionSummary, AgentSessionUsagePort, AgentSessionUsageRequest,
+    AgentSessionWorkspaceBinding, AgentSessionWorkspaceLocation, AgentSessionWorkspaceRequest,
+    AgentSubmissionPort, AgentSubmissionRequest, AgentSubmissionResult,
+    AgentThreadGoalCreateRequest, AgentThreadGoalDeliveryKind, AgentThreadGoalDeliveryRequest,
+    AgentThreadGoalGetRequest, AgentThreadGoalManagementPort, AgentThreadGoalUpdateStatusRequest,
+    AgentTransientSessionDiscardRequest, AgentTurnCancellationPort, AgentTurnCancellationRequest,
+    AgentTurnCancellationResult, AgentTurnInterruptionRequest, AgentTurnInterruptionResult,
+    AgentTurnSettlementPort, AgentTurnSettlementRequest, AgentTurnSettlementResult,
+    AgentTurnSettlementStatus, AgentUserAnswersRequest, AgentUserShellCommandPort,
+    AgentUserShellCommandRequest, AgentUserShellCommandResult, AgentWorkspaceCatalogEntry,
+    AgentWorkspaceCatalogPort, AgentWorkspaceReference, AgentWorkspaceReferenceKind,
+    AgentWorkspaceReferencePort, AgentWorkspaceReferenceSearchEntry,
+    AgentWorkspaceReferenceSearchRequest, AgentWorkspaceReferenceSearchResult,
+    AgentWorkspaceReferenceSourceRange, AgentWorkspaceRemoteInfo, BlankSessionPreference,
+    CompressionContract, CompressionContractItem, DialogQueuePriority, DialogRoundInjectionSource,
+    DialogSessionStateFact, DialogSteerOutcome, DialogSubmissionPolicy, DialogSubmitOutcome,
+    DialogSubmitQueueAction, DialogSubmitQueueFacts, DialogTurnOutcomeKind,
+    RemoteControlSessionState, RemoteControlStatePort, RemoteControlStateRequest,
+    RemoteControlStateSnapshot, RoundInjection, RoundInjectionExecutionPolicy, RoundInjectionKind,
+    RoundInjectionTarget, RoundInjectionToolPreemption, SessionTranscript, SessionTranscriptReader,
+    SessionTranscriptRequest, SetThreadGoalResult, ThreadGoal, ThreadGoalContinuationPlan,
+    ThreadGoalStatus, ThreadGoalToolResponse, TranscriptContent, TranscriptMessage,
+    TranscriptToolCall, AGENT_WORKSPACE_REFERENCES_METADATA_KEY, CONTINUE_PARTIAL_TEXT_KEY,
+    GOAL_MODE_METADATA_KEY, MAX_AGENT_WORKSPACE_REFERENCES_PER_TURN, MAX_CONTEXT_SUMMARY_CHARS,
+    MAX_GOAL_CONTINUATIONS, MAX_THREAD_GOAL_AUTO_CONTINUATIONS, MAX_THREAD_GOAL_OBJECTIVE_CHARS,
+    OUTPUT_RETRIES_CONTEXT_KEY, OUTPUT_SCHEMA_CONTEXT_KEY, THREAD_GOAL_METADATA_KEY,
+};
+pub use obf_agent_core::ports::{
+    ClockPort, FileSystemPort, McpCatalogPort, NetworkPort, RemoteCapabilityPort,
+    RemoteConnectionPort, WorkspacePort,
+};
 #[cfg(feature = "git-port")]
-pub use git_port::*;
-#[cfg(feature = "remote-exec-port")]
-pub use remote_exec_port::*;
+pub use obf_agent_core::ports::{
+    GitPort, WorkspaceDiffContent, WorkspaceDiffFile, WorkspaceDiffFileStatus,
+    WorkspaceDiffSnapshot,
+};
 #[cfg(feature = "remote-workspace-ports")]
-pub use remote_workspace_ports::*;
+pub use obf_agent_core::ports::{
+    RemoteAssistantWorkspaceFacts, RemoteFileChunkRange, RemoteInitialSyncRuntimeHost,
+    RemoteProjectionPort, RemoteRecentWorkspaceFacts, RemoteSessionAttachment,
+    RemoteSessionMetadata, RemoteSessionWorkspaceIdentity, RemoteStoredAttachment,
+    RemoteWorkspaceFacts, RemoteWorkspaceFileChunk, RemoteWorkspaceFileContent,
+    RemoteWorkspaceFileInfo, RemoteWorkspaceFileRuntimeHost, RemoteWorkspaceKind,
+    RemoteWorkspacePort, RemoteWorkspaceRuntimeHost, RemoteWorkspaceUpdate,
+};
+#[cfg(feature = "remote-exec-port")]
+pub use obf_agent_core::ports::{
+    RemoteExecCommandRequest, RemoteExecCommandResponse, RemoteExecControlAction,
+    RemoteExecControlOrigin, RemoteExecControlRequest, RemoteExecLifecycleSink,
+    RemoteExecOneShotCommandRequest, RemoteExecOneShotCommandResponse, RemoteExecOutputSink,
+    RemoteExecPort, RemoteExecProcessLifecycleEvent, RemoteExecProcessLifecycleStatus,
+    RemoteExecSessionCompletion, RemoteExecSessionCompletionSource,
+    RemoteExecSessionCompletionStatus, RemoteExecStreamingOutputSink, RemoteSendStdinRequest,
+    RemoteWriteStdinRequest,
+};
 #[cfg(feature = "runtime-event-port")]
-pub use runtime_event_port::*;
-pub use service_markers::*;
-#[cfg(feature = "terminal-port")]
-pub use terminal_port::*;
-#[cfg(feature = "tool-runtime-handles")]
-pub use tool_runtime_handles::*;
+pub use obf_agent_core::ports::{RuntimeEventEnvelope, RuntimeEventSink, RuntimeEventType};
 #[cfg(feature = "workspace-ports")]
-pub use workspace_ports::*;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
-#[serde(rename_all = "snake_case")]
-pub enum AgentSubmissionSource {
-    DesktopUi,
-    DesktopApi,
-    AgentSession,
-    ScheduledJob,
-    RemoteRelay,
-    Bot,
-    Cli,
-    SdkHost,
-}
-
-pub type DialogTriggerSource = AgentSubmissionSource;
-
-/// User-managed related directory reference for request-context prompts.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct RelatedPath {
-    pub path: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub description: Option<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DynamicToolDescriptor {
-    pub name: String,
-    pub description: String,
-    pub input_schema: serde_json::Value,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub provider_id: Option<String>,
-}
-
-#[async_trait::async_trait]
-pub trait DynamicToolProvider: Send + Sync {
-    async fn list_dynamic_tools(&self) -> PortResult<Vec<DynamicToolDescriptor>>;
-}
-
-pub trait ToolDecorator<Tool>: Send + Sync {
-    fn decorate(&self, tool: Tool) -> Tool;
-}
-
-#[async_trait::async_trait]
-pub trait ConfigReadPort: Send + Sync {
-    async fn get_config_value(&self, key: &str) -> PortResult<Option<serde_json::Value>>;
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum DelegationScope {
-    Standard,
-    Swarm,
-}
-
-impl Default for DelegationScope {
-    fn default() -> Self {
-        Self::Standard
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub struct DelegationPolicy {
-    pub allow_subagent_spawn: bool,
-    pub nesting_depth: u8,
-    #[serde(default)]
-    pub scope: DelegationScope,
-}
-
-impl Default for DelegationPolicy {
-    fn default() -> Self {
-        Self::top_level()
-    }
-}
-
-impl DelegationPolicy {
-    pub fn top_level() -> Self {
-        Self {
-            allow_subagent_spawn: true,
-            nesting_depth: 0,
-            scope: DelegationScope::Standard,
-        }
-    }
-
-    pub fn swarm_root() -> Self {
-        Self {
-            allow_subagent_spawn: true,
-            nesting_depth: 0,
-            scope: DelegationScope::Swarm,
-        }
-    }
-
-    pub fn spawn_child(self) -> Self {
-        Self {
-            allow_subagent_spawn: match self.scope {
-                DelegationScope::Standard => false,
-                DelegationScope::Swarm => self.allow_subagent_spawn,
-            },
-            nesting_depth: self.nesting_depth.saturating_add(1),
-            scope: self.scope,
-        }
-    }
-
-    pub fn spawn_child_for(self, agent_type: &str) -> Self {
-        let is_swarm_planner = matches!(agent_type, "Ultimate" | "SwarmPlanner");
-        Self {
-            allow_subagent_spawn: self.scope == DelegationScope::Swarm && is_swarm_planner,
-            nesting_depth: self.nesting_depth.saturating_add(1),
-            scope: self.scope,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SubagentContextMode {
-    #[default]
-    Fresh,
-    Fork,
-}
-
-impl SubagentContextMode {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Fresh => "fresh",
-            Self::Fork => "fork",
-        }
-    }
-}
+pub use obf_agent_core::ports::{
+    SessionStorageKind, SessionStoragePathRequest, SessionStoragePathResolution, SessionStorePort,
+    SessionTurnLoadRequest, SessionTurnLoadTiming, SessionTurnWindowRequest,
+    SessionViewRestoreRequest, SessionViewRestoreTiming, WorkspaceCommandOptions,
+    WorkspaceCommandResult, WorkspaceDirEntry, WorkspaceFileSystem, WorkspaceMetadata,
+    WorkspacePathKind, WorkspaceReadHandle, WorkspaceReader, WorkspaceServices, WorkspaceShell,
+    WorkspaceWriteHandle, WorkspaceWriter,
+};
+#[cfg(feature = "terminal-port")]
+pub use obf_agent_core::ports::{
+    TerminalExecCommandRequest, TerminalExecCommandResponse, TerminalExecControlAction,
+    TerminalExecControlOrigin, TerminalExecControlRequest, TerminalExecLifecycleSink,
+    TerminalExecOutputSink, TerminalExecProcessLifecycleEvent, TerminalExecProcessLifecycleStatus,
+    TerminalExecSessionCompletion, TerminalExecSessionCompletionSource,
+    TerminalExecSessionCompletionStatus, TerminalExecStreamingOutputSink, TerminalPort,
+    TerminalSendStdinRequest, TerminalWriteStdinRequest,
+};
 
 #[cfg(test)]
 mod tests {
@@ -483,6 +333,7 @@ mod tests {
 }
 
 #[cfg(feature = "agent-api")]
-mod dialog_queue;
-#[cfg(feature = "agent-api")]
-pub use dialog_queue::*;
+pub use obf_agent_core::ports::{
+    DialogQueueAction, DialogQueueItem, DialogQueueMessage, DialogQueueRequest,
+    DialogQueueSnapshot, DialogQueueStatus, DialogQueueSteeringDisplay,
+};

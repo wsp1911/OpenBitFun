@@ -19,7 +19,7 @@ serde_json = { workspace = true }
 log = { workspace = true }
 ts-rs = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
-openbitfun-agent-runtime = { path = "../../execution/agent-runtime", optional = true }
+obf-agent-runtime = { workspace = true, optional = true }
 openbitfun-agent-workflows = { path = "../../execution/agent-workflows", optional = true }
 openbitfun-agent-tools = { path = "../../execution/tool-contracts", optional = true }
 openbitfun-events = { path = "../../contracts/events" }
@@ -247,8 +247,7 @@ plugin-source = [
     "windows",
 ]
 hook-import = [
-    "dep:openbitfun-agent-runtime",
-    "openbitfun-agent-runtime/native-hook-settings",
+    "dep:obf-agent-runtime",
     "openbitfun-product-domains/external-sources",
     "openbitfun-services-core/local-storage",
     "dep:openbitfun-product-domains",

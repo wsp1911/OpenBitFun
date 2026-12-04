@@ -1,6 +1,6 @@
 //! Compatibility re-exports for round-boundary injection state.
 
-pub use openbitfun_agent_runtime::scheduler::{
+pub use obf_agent_runtime::host::scheduler::{
     DialogRoundInjectionInterrupt, NoopDialogRoundInjectionSource, SessionRoundInjectionBuffer,
 };
 pub use openbitfun_runtime_ports::{

@@ -7,7 +7,7 @@
 
 #[cfg(feature = "remote-connect")]
 use log::{debug, info};
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentEventSource, AgentInteractionResponsePort, AgentModeCatalogEntry, AgentModeCatalogPort,
     AgentModeCatalogQuery, AgentRuntime, AgentRuntimeBuilder, AgentSessionCompactionPort,
     AgentSessionForkPort, AgentSessionLineagePort, AgentSessionModePort, AgentSessionModelPort,
@@ -15,7 +15,7 @@ use openbitfun_agent_runtime::sdk::{
     AgentSessionRevertPort, AgentSessionUsagePort, AgentTurnSettlementPort, RuntimeError,
 };
 #[cfg(feature = "remote-connect")]
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentSessionModelSelection, AgentSessionModelSelectionUpdateRequest,
     AgentSessionModelUpdateRequest,
 };
@@ -1562,9 +1562,9 @@ fn core_agent_runtime_builder(
     thread_goal_management: Arc<dyn AgentThreadGoalManagementPort>,
     cancellation: Arc<dyn AgentTurnCancellationPort>,
     interaction_response: Arc<dyn AgentInteractionResponsePort>,
-    hook_registry: openbitfun_agent_runtime::native_hooks::RuntimeHookRegistry,
+    hook_registry: obf_agent_runtime::host::native_hooks::RuntimeHookRegistry,
 ) -> Result<AgentRuntimeBuilder, String> {
-    let agent_registry: Arc<dyn openbitfun_agent_runtime::sdk::RuntimeAgentRegistry> =
+    let agent_registry: Arc<dyn obf_agent_runtime::host::RuntimeAgentRegistry> =
         crate::agentic::agents::get_agent_registry();
     let mode_catalog: Arc<dyn AgentModeCatalogPort> = Arc::new(CoreAgentModeCatalogPort);
     Ok(AgentRuntimeBuilder::new()
@@ -3329,7 +3329,7 @@ impl crate::agentic::events::EventSubscriber for CoreRemoteSessionStateTrackerSu
     async fn on_event(
         &self,
         event: &crate::agentic::events::AgenticEvent,
-    ) -> openbitfun_agent_runtime::event_bus::EventSubscriberResult {
+    ) -> obf_agent_runtime::host::event_bus::EventSubscriberResult {
         self.0.handle_agentic_event(event);
         Ok(())
     }
@@ -3840,7 +3840,7 @@ impl RemoteWorkspaceFileRuntimeHost for CoreRemoteWorkspaceFileRuntimeHost {
 
 #[cfg(feature = "remote-connect")]
 #[async_trait::async_trait]
-impl RemoteWorkspaceRuntimeHost for CoreRemoteWorkspaceRuntimeHost {
+impl openbitfun_services_integrations::remote_connect::RemoteWorkspaceIconHost for CoreRemoteWorkspaceRuntimeHost {
     fn supports_workspace_icons(&self) -> bool {
         cfg!(feature = "workspace-icons")
     }
@@ -3860,6 +3860,11 @@ impl RemoteWorkspaceRuntimeHost for CoreRemoteWorkspaceRuntimeHost {
             Err("This host does not support workspace icons".into())
         }
     }
+}
+
+#[cfg(feature = "remote-connect")]
+#[async_trait::async_trait]
+impl RemoteWorkspaceRuntimeHost for CoreRemoteWorkspaceRuntimeHost {
     async fn current_workspace(&self) -> Option<RemoteWorkspaceFacts> {
         current_remote_workspace_facts().await
     }
@@ -3984,9 +3989,6 @@ impl RemoteWorkspaceRuntimeHost for CoreRemoteWorkspaceRuntimeHost {
 #[cfg(feature = "remote-connect")]
 #[async_trait::async_trait]
 impl RemoteInitialSyncRuntimeHost for CoreRemoteWorkspaceRuntimeHost {
-    fn supports_workspace_icons(&self) -> bool {
-        cfg!(feature = "workspace-icons")
-    }
     async fn current_workspace(&self) -> Option<RemoteWorkspaceFacts> {
         current_remote_workspace_facts().await
     }
@@ -4285,11 +4287,11 @@ impl RemoteInteractionRuntimeHost for CoreRemoteInteractionRuntimeHost {
                 tool_id,
                 match updated_input {
                     Some(updated_input) => {
-                        openbitfun_agent_runtime::sdk::PermissionReply::OnceWithInput {
+                        obf_agent_runtime::host::PermissionReply::OnceWithInput {
                             updated_input,
                         }
                     }
-                    None => openbitfun_agent_runtime::sdk::PermissionReply::Once,
+                    None => obf_agent_runtime::host::PermissionReply::Once,
                 },
             )
             .await
@@ -4300,7 +4302,7 @@ impl RemoteInteractionRuntimeHost for CoreRemoteInteractionRuntimeHost {
         self.coordinator()?
             .reply_to_tool(
                 tool_id,
-                openbitfun_agent_runtime::sdk::PermissionReply::Reject {
+                obf_agent_runtime::host::PermissionReply::Reject {
                     feedback: Some(reason),
                 },
             )
@@ -4515,7 +4517,7 @@ mod tests {
         assert!(
             matches!(
                 error,
-                openbitfun_agent_runtime::sdk::RuntimeError::Port(ref port)
+                obf_agent_runtime::host::RuntimeError::Port(ref port)
                     if port.kind == openbitfun_runtime_ports::PortErrorKind::InvalidRequest
             ),
             "expected revert provider validation, got {error}"

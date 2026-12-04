@@ -134,7 +134,7 @@ pub(crate) async fn get_session_files(
     let session_id = get_string(request, "sessionId")?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
 
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
     let storage_path = resolved_session_storage_scope(state, scope).await?;
@@ -195,7 +195,7 @@ pub(crate) async fn get_session_file_diff_stats(
     let file_path = get_string(request, "filePath")?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
 
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
     let storage_path = resolved_session_storage_scope(state, scope).await?;
@@ -226,7 +226,7 @@ pub(crate) async fn get_operation_diff(
     let operation_id = optional_string(request, "operationId");
     let workspace = resolve_snapshot_workspace(state, request).await?;
 
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
     let storage_path = resolved_session_storage_scope(state, scope).await?;
@@ -283,7 +283,7 @@ pub(crate) async fn rollback_session_to_turn(
         serde_json::from_value(request.clone())
             .map_err(|error| format!("Invalid targeted Session rollback request: {error}"))?;
 
-    openbitfun_agent_runtime::session_control::validate_session_id(&rollback_request.session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&rollback_request.session_id)?;
     let workspace = if let Some(id) = rollback_request.workspace_id.as_deref() {
         state
             .workspace_service
@@ -323,7 +323,7 @@ pub(crate) async fn rollback_session(state: &PeerHostState, args: &Value) -> Res
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
     let delete_session = optional_bool(request, "deleteSession").unwrap_or(false);
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_complete_rollback_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -358,7 +358,7 @@ pub(crate) async fn rollback_session(state: &PeerHostState, args: &Value) -> Res
 pub(crate) async fn accept_session(state: &PeerHostState, args: &Value) -> Result<Value, String> {
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -383,7 +383,7 @@ pub(crate) async fn accept_file(state: &PeerHostState, args: &Value) -> Result<V
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
     let file_path = get_string(request, "filePath")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -411,7 +411,7 @@ pub(crate) async fn reject_file(state: &PeerHostState, args: &Value) -> Result<V
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
     let file_path = get_string(request, "filePath")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -451,7 +451,7 @@ pub(crate) async fn accept_operation(state: &PeerHostState, args: &Value) -> Res
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
     let operation_id = get_string(request, "operationId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -491,7 +491,7 @@ pub(crate) async fn reject_operation(state: &PeerHostState, args: &Value) -> Res
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
     let operation_id = get_string(request, "operationId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -538,7 +538,7 @@ pub(crate) async fn get_session_turns(
 ) -> Result<Value, String> {
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -567,7 +567,7 @@ pub(crate) async fn get_turn_files(state: &PeerHostState, args: &Value) -> Resul
         .and_then(Value::as_u64)
         .and_then(|v| usize::try_from(v).ok())
         .ok_or_else(|| "Missing or invalid 'turnIndex' field".to_string())?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -595,7 +595,7 @@ pub(crate) async fn get_file_diff(state: &PeerHostState, args: &Value) -> Result
     let session_id = get_string(request, "sessionId")?;
     let file_path = get_string(request, "filePath")?;
     let operation_id = optional_string(request, "operationId");
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -626,7 +626,7 @@ pub(crate) async fn get_operation_summary(
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
     let operation_id = get_string(request, "operationId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
@@ -662,7 +662,7 @@ pub(crate) async fn get_session_operations(
 ) -> Result<Value, String> {
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
     require_local_snapshot_workspace(&workspace)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;

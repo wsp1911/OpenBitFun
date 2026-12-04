@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use agent_client_protocol::{Builder, HandleDispatchFrom};
-use openbitfun_agent_runtime::sdk::{AgentUserAnswersRequest, DialogSteerOutcome};
+use obf_agent_runtime::host::{AgentUserAnswersRequest, DialogSteerOutcome};
 use openbitfun_app_server_protocol::agent::{
     ListAgentModesRequest, RunUserShellCommandRequest, RunUserShellCommandResponse,
     SteerTurnRequest, SteerTurnResponse, SubmitUserAnswersRequest, SubmitUserAnswersResponse,

@@ -100,7 +100,7 @@ impl ConversationCoordinator {
             SessionManager::resolve_effective_reasoning_preset_for_turn(&model, selection).await?;
         let mode = resolve_submission_permission_mode(
             context
-                .get(openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY)
+                .get(obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY)
                 .and_then(|v| PermissionMode::parse(v)),
             session.config.permission_mode,
             default_permission_mode_from_global_config().await,

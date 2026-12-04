@@ -2838,6 +2838,33 @@ export function checkCargoDependencyLayersSafely({ root, crateLayoutRules }) {
   }
 }
 
+function checkPublishedAgentRuntime(packages, resolvedPackages) {
+  const registry = 'registry+https://github.com/rust-lang/crates.io-index';
+  const violations = [];
+  const directConsumers = new Set([
+    'openbitfun-core', 'openbitfun-cli', 'openbitfun-desktop', 'openbitfun-server',
+    'openbitfun-acp', 'openbitfun-app-server', 'openbitfun-sdk-host', 'openbitfun-sdk-host-app',
+  ]);
+  for (const pkg of packages) {
+    const dependencies = pkg.dependencies.filter((dep) => dep.name === 'obf-agent-runtime');
+    if (directConsumers.has(pkg.name) && !dependencies.some((dep) => !dep.kind || dep.kind === 'normal')) {
+      violations.push({ path: pkg.manifest_path, line: 1, message: `${pkg.name} must depend directly on the published agent runtime` });
+    }
+    for (const dep of dependencies) {
+      if (dep.source !== registry || dep.path || dep.uses_default_features !== false) {
+        violations.push({ path: pkg.manifest_path, line: 1, message: `${pkg.name} must use the crates.io runtime with explicit features` });
+      }
+    }
+  }
+  for (const name of ['obf-agent-core', 'obf-agent-runtime']) {
+    const resolved = resolvedPackages.filter((pkg) => pkg.name === name);
+    if (resolved.length !== 1 || resolved[0].source !== registry) {
+      violations.push({ path: 'Cargo.toml', line: 1, message: `${name} must resolve to a single crates.io package` });
+    }
+  }
+  return violations;
+}
+
 export function checkCargoDependencyBoundaries({ root, crateLayoutRules }) {
   const {
     packages,
@@ -2857,6 +2884,7 @@ export function checkCargoDependencyBoundaries({ root, crateLayoutRules }) {
     ...findGuardedInternalDefaultFeatureViolations(packages, { root }),
     ...findRedundantInternalDefaultFeatureDisables(packages, { root }),
     ...findCapabilityContractConsumerViolations(packages, undefined, { root }),
+    ...checkPublishedAgentRuntime(packages, resolvedPackageFeatures),
     ...findFeatureGatedTestTargetViolations(packages),
     ...findRuntimeServicesTestSupportFeatureViolations(packages),
     ...findTokioDependencyFeatureViolations(packages),

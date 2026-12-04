@@ -11,7 +11,7 @@ use crate::service::workspace::{
     WorkspaceServiceSource,
 };
 use anyhow::{Context, Result};
-use openbitfun_agent_runtime::sdk::AgentRuntime;
+use obf_agent_runtime::host::AgentRuntime;
 use std::{path::Path, sync::Arc};
 
 const RUNTIME_EVENT_BUFFER: usize = 256;

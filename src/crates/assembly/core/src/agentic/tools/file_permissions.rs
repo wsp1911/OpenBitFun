@@ -221,7 +221,7 @@ mod tests {
     #[test]
     fn permission_defaults_remote_edits_keep_posix_external_directory_approval() {
         use crate::agentic::workspace::WorkspaceBackend;
-        use openbitfun_agent_runtime::permission::{plan_permission_intents, PermissionIntentPlan};
+        use obf_agent_runtime::host::permission::{plan_permission_intents, PermissionIntentPlan};
         use openbitfun_runtime_ports::{
             PermissionPolicyPreset, PermissionResourceCaseSensitivity, ResolvedPermissionPolicy,
         };

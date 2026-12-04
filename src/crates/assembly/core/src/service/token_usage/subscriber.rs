@@ -3,7 +3,7 @@
 use crate::agentic::events::{AgenticEvent, EventSubscriber};
 use crate::service::token_usage::TokenUsageService;
 use log::warn;
-use openbitfun_agent_runtime::event_bus::EventSubscriberResult;
+use obf_agent_runtime::host::event_bus::EventSubscriberResult;
 use std::sync::Arc;
 
 /// Token usage event subscriber

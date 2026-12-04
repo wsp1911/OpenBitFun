@@ -5,7 +5,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentSessionModelSelection, AgentSessionModelSelectionUpdateRequest,
     AgentSessionRestoreRequest, AgentSessionRestoreResult, PortErrorKind, RuntimeError,
     SessionEventBackfill, SessionEventProjectionSnapshot, SessionInteractionSnapshot,
@@ -216,7 +216,7 @@ fn has_session_workspace_scope(request: &Value) -> bool {
 
 fn validated_session_id(request: &Value) -> Result<String, String> {
     let session_id = get_string(request, "sessionId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)?;
     Ok(session_id)
 }
 
@@ -1197,7 +1197,7 @@ async fn branch_session(
     source_turn_id: Option<String>,
 ) -> Result<Value, String> {
     let source_session_id = get_string(request, "sourceSessionId")?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&source_session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&source_session_id)?;
     let scope = ensure_session_workspace_runtime_ownership(state, request).await?;
     let workspace_id = optional_string(request, "workspaceId");
     // The runtime resolves an owning workspace ID itself; the path is only the
@@ -1870,7 +1870,7 @@ pub(crate) async fn get_session_stats(
     let request = request_value(args);
     let session_id = get_string(request, "sessionId")?;
     let workspace = resolve_snapshot_workspace(state, request).await?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&session_id)
+    obf_agent_runtime::host::session_control::validate_session_id(&session_id)
         .map_err(session_stats_validation_error)?;
     require_local_snapshot_workspace(&workspace)?;
 
@@ -1991,9 +1991,9 @@ pub(crate) async fn save_session_turn(
 
     let turn: openbitfun_core::service::session::DialogTurnData =
         serde_json::from_value(turn_data).map_err(|e| format!("Invalid turn_data: {e}"))?;
-    openbitfun_agent_runtime::session_control::validate_session_id(&turn.session_id)?;
+    obf_agent_runtime::host::session_control::validate_session_id(&turn.session_id)?;
     if let Some(request_session_id) = optional_string(request, "sessionId") {
-        openbitfun_agent_runtime::session_control::validate_session_id(&request_session_id)?;
+        obf_agent_runtime::host::session_control::validate_session_id(&request_session_id)?;
         if request_session_id != turn.session_id {
             return Err("turn_data session_id does not match request session_id".to_string());
         }
@@ -2074,7 +2074,7 @@ mod tests {
         overlay_live_session_state, peer_core_session_error, peer_runtime_session_error,
         restored_session_to_json, runtime_event_snapshot_to_json, session_stats_validation_error,
     };
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         AgentSessionRestoreResult, AgentSessionSummary, PortError, PortErrorKind, RuntimeError,
         SessionEventProjectionSnapshot, SessionState,
     };

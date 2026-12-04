@@ -2,7 +2,7 @@
 //!
 //! The provider-neutral owner lives in `openbitfun-agent-runtime`.
 
-pub use openbitfun_agent_runtime::skills::builtin_skill_group_key;
+pub use obf_agent_runtime::host::skills::builtin_skill_group_key;
 
 #[cfg(test)]
 mod tests {

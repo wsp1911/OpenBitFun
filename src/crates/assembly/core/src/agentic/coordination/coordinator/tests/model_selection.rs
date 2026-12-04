@@ -154,7 +154,7 @@ fn retired_auto_model_input_is_not_snapshotted_into_new_sessions() {
 
 #[test]
 fn runtime_session_list_preserves_the_runtime_owned_model_selector() {
-    let summary = runtime_session_summary(openbitfun_agent_runtime::session::SessionSummary {
+    let summary = runtime_session_summary(obf_agent_runtime::host::session::SessionSummary {
         session_id: "session".to_string(),
         session_name: "Session".to_string(),
         agent_type: "Standard".to_string(),
@@ -167,7 +167,7 @@ fn runtime_session_list_preserves_the_runtime_owned_model_selector() {
         turn_count: 0,
         created_at: std::time::UNIX_EPOCH,
         last_activity_at: std::time::UNIX_EPOCH,
-        state: openbitfun_agent_runtime::session_state::SessionState::Idle,
+        state: obf_agent_runtime::host::session_state::SessionState::Idle,
     });
 
     assert_eq!(summary.model_id.as_deref(), Some("fast"));

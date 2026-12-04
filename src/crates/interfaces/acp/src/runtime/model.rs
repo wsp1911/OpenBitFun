@@ -4,7 +4,7 @@ use agent_client_protocol::schema::{
     SetSessionModelRequest, SetSessionModelResponse,
 };
 use agent_client_protocol::{Error, Result};
-use openbitfun_agent_runtime::sdk::AgentSessionModelUpdateRequest;
+use obf_agent_runtime::host::AgentSessionModelUpdateRequest;
 use openbitfun_core::agentic::agents::get_agent_registry;
 use openbitfun_core::service::config::types::AIConfig;
 use openbitfun_core::service::config::{GlobalConfig, GlobalConfigManager};

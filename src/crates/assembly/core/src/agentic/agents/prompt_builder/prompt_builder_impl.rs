@@ -19,14 +19,14 @@ use crate::service::workspace::get_global_workspace_service;
 use crate::service::workspace::RelatedPath;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use log::{debug, info, warn};
-use openbitfun_agent_runtime::prompt::{
+use obf_agent_runtime::host::prompt::{
     render_project_layout, render_runtime_context_reminder, render_user_context_reminder,
     render_workspace_context, DeepResearchSessionHints, PrependedPromptReminders,
     ProjectLayoutFacts, PromptRelatedPath, RemoteExecutionHints, RuntimeContextFacts,
     RuntimeContextNeeds, RuntimeShellFacts, ToolListingSections, UserContextPolicy,
     UserContextSection, WorkspaceContextFacts, WorktreeContextFacts,
 };
-use openbitfun_agent_runtime::remote_file_delivery::user_workspace_relative_file_link;
+use obf_agent_runtime::host::remote_file_delivery::user_workspace_relative_file_link;
 use openbitfun_core_types::{product_identity::hidden_data_directory, SessionExecutionTargetKind};
 use std::path::Path;
 

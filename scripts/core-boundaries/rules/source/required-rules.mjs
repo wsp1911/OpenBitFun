@@ -2,7 +2,15 @@
 
 import { agentRuntimeRootPublicModules } from './public-api-rules.mjs';
 
-const agentRuntimeDefinitionContractModules = new Set(['custom_agent', 'prompt', 'skills']);
+const narrowRuntimeModules = {
+  account_routing: 'account-routing',
+  channel_routing: 'account-routing',
+  custom_agent: 'definition-contracts',
+  native_hooks: 'native-hook-settings',
+  prompt: 'definition-contracts',
+  skills: 'definition-contracts',
+  structured_output: 'structured-output',
+};
 
 export const requiredContentRules = [
   {
@@ -68,7 +76,7 @@ export const requiredContentRules = [
         message: 'missing filesystem capability source gate',
       },
       {
-        regex: /#\[cfg\(any\(feature = "json-io", feature = "local-storage"\)\)\]\s*pub mod json_store;/,
+        regex: /#\[cfg\(all\(feature = "json-io", not\(feature = "local-storage"\)\)\)\]\s*pub mod json_store;\s*#\[cfg\(feature = "local-storage"\)\]\s*pub use obf_agent_runtime::host::storage::json_store;/,
         message: 'missing json-io/local-storage JSON owner source gate',
       },
       {
@@ -372,46 +380,18 @@ export const requiredContentRules = [
     reason:
       'runtime-services must own typed runtime service assembly and capability validation contracts',
     patterns: [
+      ...['RuntimeServices', 'RuntimeServicesBuilder', 'CapabilityAvailability', 'RuntimeServiceMarkerPort',
+        'RuntimeServicesProvider', 'RuntimeServicesRegistry', 'RuntimeServicesError'].map((name) => ({
+        regex: new RegExp(String.raw`pub use obf_agent_runtime::host::services::\{[^}]*\b${name}\b`),
+        message: `the product facade must export the published ${name} contract`,
+      })),
       {
-        regex: /\bpub struct RuntimeServices\b/,
-        message: 'missing runtime services assembly container',
-      },
-      {
-        regex: /\bpub struct RuntimeServicesBuilder\b/,
-        message: 'missing runtime services builder',
-      },
-      {
-        regex: /\bpub struct CapabilityAvailability\b/,
-        message: 'missing capability availability contract',
-      },
-      {
-        regex: /\bpub struct RuntimeServiceMarkerPort\b/,
-        message: 'missing runtime service marker port owner',
-      },
-      {
-        regex: /\bpub trait RuntimeServicesProvider\b/,
-        message: 'missing runtime services provider contract',
-      },
-      {
-        regex: /\bpub struct RuntimeServicesRegistry\b/,
-        message: 'missing runtime services registry',
-      },
-      {
-        regex: /\bCapabilityMismatch\b/,
-        message: 'missing typed capability mismatch error',
-      },
-      {
-        regex: /\brequire_capability\b/,
-        message: 'missing typed capability requirement check',
-      },
-      {
-        regex:
-          /#\[cfg\(any\(test, feature = "test-support"\)\)\]\s*pub mod test_support;/,
+        regex: /#\[cfg\(any\(test, feature = "test-support"\)\)\]\s*pub use obf_agent_runtime::host::services::test_support;/,
         message: 'runtime-services test support must stay out of ordinary library builds',
       },
       {
         regex: /#\[cfg\(test\)\]\s*mod runtime_services_contracts;/,
-        message: 'runtime-services owner contracts must run in the default crate test target',
+        message: 'runtime-services behavior contracts must run in the default crate test target',
       },
     ],
   },
@@ -420,8 +400,8 @@ export const requiredContentRules = [
     reason: 'runtime-services test support must require an explicit dev-only feature',
     patterns: [
       {
-        regex: /^test-support\s*=\s*\[\]\s*$/m,
-        message: 'missing empty runtime-services test-support feature',
+        regex: /^test-support\s*=\s*\["obf-agent-runtime\/test-support"\]\s*$/m,
+        message: 'missing SDK test-support forwarding',
       },
       {
         regex: /^default\s*=\s*\[\]\s*$/m,
@@ -2433,7 +2413,7 @@ export const requiredContentRules = [
       'core DeepReview policy path must stay a compatibility facade over agent-runtime while core keeps product config loading',
     patterns: [
       {
-        regex: /pub use openbitfun_agent_runtime::deep_review::/,
+        regex: /pub use obf_agent_runtime::host::deep_review::/,
         message: 'missing DeepReview agent-runtime compatibility re-export',
       },
       {
@@ -2534,7 +2514,7 @@ export const requiredContentRules = [
         message: 'missing TaskTool DeepReview retry guidance facade call',
       },
       {
-        regex: /openbitfun_agent_runtime::subagent_task::subagent_task_completion_result/,
+        regex: /obf_agent_runtime::host::subagent_task::subagent_task_completion_result/,
         message: 'missing TaskTool provider-neutral completion result owner call',
       },
       {
@@ -2626,7 +2606,7 @@ export const requiredContentRules = [
       'core custom subagent path must stay a compatibility facade over agent-runtime custom-agent schema/default and markdown IO decisions',
     patterns: [
       {
-        regex: /pub use openbitfun_agent_runtime::custom_subagent::CustomSubagentKind/,
+        regex: /pub use obf_agent_runtime::host::custom_subagent::CustomSubagentKind/,
         message: 'missing custom subagent kind compatibility re-export',
       },
       {
@@ -2716,7 +2696,7 @@ export const requiredContentRules = [
       'core execution types must preserve legacy import path while agent-runtime owns finish-reason event facts',
     patterns: [
       {
-        regex: /openbitfun_agent_runtime::events::FinishReason/,
+        regex: /obf_agent_runtime::host::events::FinishReason/,
         message: 'missing finish-reason compatibility re-export',
       },
     ],
@@ -2727,7 +2707,7 @@ export const requiredContentRules = [
       'core event types must preserve legacy import path while agent-runtime owns session-state labels',
     patterns: [
       {
-        regex: /openbitfun_agent_runtime::session_state::session_state_label_for_state/,
+        regex: /obf_agent_runtime::host::session_state::session_state_label_for_state/,
         message: 'missing session-state label owner delegation',
       },
     ],
@@ -2777,7 +2757,7 @@ export const requiredContentRules = [
       'core session state manager path must preserve legacy imports while agent-runtime owns the implementation',
     patterns: [
       {
-        regex: /pub use openbitfun_agent_runtime::session_state_manager::SessionStateManager;/,
+        regex: /pub use obf_agent_runtime::host::session_state_manager::SessionStateManager;/,
         message: 'missing SessionStateManager compatibility re-export',
       },
     ],
@@ -2788,7 +2768,7 @@ export const requiredContentRules = [
       'core prompt_builder user_context path must stay a compatibility facade over agent-runtime',
     patterns: [
       {
-        regex: /pub use openbitfun_agent_runtime::prompt::\{UserContextPolicy, UserContextSection\};/,
+        regex: /pub use obf_agent_runtime::host::prompt::\{UserContextPolicy, UserContextSection\};/,
         message: 'missing agent-runtime user-context compatibility re-export',
       },
     ],
@@ -2799,7 +2779,7 @@ export const requiredContentRules = [
       'core prompt_cache path must stay a compatibility facade over agent-runtime',
     patterns: [
       {
-        regex: /pub use openbitfun_agent_runtime::prompt_cache::\*;/,
+        regex: /pub use obf_agent_runtime::host::prompt_cache::\*;/,
         message: 'missing agent-runtime prompt-cache compatibility re-export',
       },
     ],
@@ -2864,7 +2844,7 @@ export const requiredContentRules = [
       'core review_read_receipt path must stay a compatibility facade over agent-runtime',
     patterns: [
       {
-        regex: /openbitfun_agent_runtime::review_read_receipt::\{/,
+        regex: /obf_agent_runtime::host::review_read_receipt::\{/,
         message: 'missing agent-runtime review read receipt compatibility re-export',
       },
       {
@@ -2879,7 +2859,7 @@ export const requiredContentRules = [
       'core evidence_ledger path must stay a compatibility facade over agent-runtime',
     patterns: [
       {
-        regex: /pub use openbitfun_agent_runtime::evidence_ledger::\*;/,
+        regex: /pub use obf_agent_runtime::host::evidence_ledger::\*;/,
         message: 'missing agent-runtime evidence ledger compatibility re-export',
       },
     ],
@@ -2891,7 +2871,7 @@ export const requiredContentRules = [
     patterns: [
       {
         regex:
-          /pub use openbitfun_agent_runtime::skill_agent_snapshot::TurnSkillAgentSnapshotStore;/,
+          /pub use obf_agent_runtime::host::skill_agent_snapshot::TurnSkillAgentSnapshotStore;/,
         message: 'missing agent-runtime turn skill/agent snapshot store compatibility re-export',
       },
     ],
@@ -3121,7 +3101,7 @@ export const requiredContentRules = [
       'core agent mode module must keep old import paths while agent-runtime owns shared mode profile facts',
     patterns: [
       {
-        regex: /pub use openbitfun_agent_runtime::agents::\{[\s\S]*mode_presentation_rank[\s\S]*resolve_mode_config_profile_id[\s\S]*standard_harness_user_context_policy[\s\S]*STANDARD_HARNESS_PROMPT_TEMPLATE[\s\S]*\};/,
+        regex: /pub use obf_agent_runtime::host::agents::\{[\s\S]*mode_presentation_rank[\s\S]*resolve_mode_config_profile_id[\s\S]*standard_harness_user_context_policy[\s\S]*STANDARD_HARNESS_PROMPT_TEMPLATE[\s\S]*\};/,
         message: 'missing agent-runtime shared mode profile compatibility re-export',
       },
     ],
@@ -4979,7 +4959,7 @@ export const requiredContentRules = [
       },
       {
         path: 'src/crates/contracts/runtime-ports/src/lib.rs',
-        regex: /\bpub type DialogTriggerSource = AgentSubmissionSource\b/,
+        regex: /pub use obf_agent_core::ports::\{[^}]*\bDialogTriggerSource\b/,
         message: 'missing dialog trigger source compatibility contract',
       },
       {
@@ -5125,7 +5105,7 @@ export const requiredContentRules = [
       },
       {
         path: 'src/crates/contracts/runtime-ports/src/lib.rs',
-        regex: /\bpub struct RelatedPath\b/,
+        regex: /pub use obf_agent_core::ports::\{[^}]*\bRelatedPath\b/,
         message: 'missing related path request-context contract',
       },
       {
@@ -5135,12 +5115,12 @@ export const requiredContentRules = [
       },
       {
         path: 'src/crates/contracts/runtime-ports/src/lib.rs',
-        regex: /\bpub struct DelegationPolicy\b/,
+        regex: /pub use obf_agent_core::ports::\{[^}]*\bDelegationPolicy\b/,
         message: 'missing delegation policy contract',
       },
       {
         path: 'src/crates/contracts/runtime-ports/src/lib.rs',
-        regex: /\bpub enum SubagentContextMode\b/,
+        regex: /pub use obf_agent_core::ports::\{[^}]*\bSubagentContextMode\b/,
         message: 'missing subagent context mode contract',
       },
       {
@@ -5159,30 +5139,17 @@ export const requiredContentRules = [
     path: 'src/crates/execution/agent-runtime/src/lib.rs',
     reason: 'Agent Runtime leaf capability modules must stay behind their exact owner features',
     patterns: [
-      {
-        regex: /#\[cfg\(feature = "native-hook-settings"\)\]\r?\npub mod native_hooks;/,
-        message: 'native-hook-settings must gate the portable hook facade',
-      },
-      {
-        regex: /#\[cfg\(feature = "structured-output"\)\]\r?\npub mod structured_output;/,
-        message: 'structured-output must gate the offline output schema validator',
-      },
-      ...agentRuntimeRootPublicModules
-        .filter((moduleName) => !['native_hooks', 'structured_output'].includes(moduleName))
-        .map((moduleName) => ({
-          regex: new RegExp(
-            ['account_routing', 'channel_routing'].includes(moduleName)
-              ? `#\\[cfg\\(feature = "account-routing"\\)\\]\\r?\\npub mod ${moduleName};`
-              : agentRuntimeDefinitionContractModules.has(moduleName)
-              ? `#\\[cfg\\(any\\(feature = "agent-runtime", feature = "definition-contracts"\\)\\)\\]\\r?\\npub mod ${moduleName};`
-              : `#\\[cfg\\(feature = "agent-runtime"\\)\\]\\r?\\npub mod ${moduleName};`,
-          ),
-          message: ['account_routing', 'channel_routing'].includes(moduleName)
-            ? `${moduleName} must stay behind its pure account-routing owner`
-            : agentRuntimeDefinitionContractModules.has(moduleName)
-            ? `${moduleName} must stay behind the full runtime or definition-contracts owner`
-            : `${moduleName} must stay behind the full agent-runtime owner`,
-        })),
+      ...Object.entries(narrowRuntimeModules).map(([name, feature]) => ({
+        regex: new RegExp(String.raw`#\[cfg\(all\(not\(feature = "agent-runtime"\), feature = "${feature}"\)\)\]\s*pub mod ${name};`),
+        message: `${name} must remain available to standalone ${feature} consumers`,
+      })),
+      ...agentRuntimeRootPublicModules.map((name) => {
+        const owner = ['sdk', 'runtime'].includes(name) ? `host as ${name}` : `host::${name}`;
+        return {
+          regex: new RegExp(String.raw`#\[cfg\(feature = "agent-runtime"\)\]\s*pub use obf_agent_runtime::${owner};`),
+          message: `full runtime must forward ${name} to the published runtime`,
+        };
+      }),
     ],
   },
   {
@@ -5205,42 +5172,42 @@ export const requiredContentRules = [
     path: 'src/crates/contracts/runtime-ports/src/lib.rs',
     reason: 'runtime-ports capability features must gate their owned source modules and exports',
     patterns: [
-      { regex: /#\[cfg\(feature = "agent-api"\)\]\r?\nmod agent_api;/, message: 'agent-api must gate its source module' },
-      { regex: /#\[cfg\(feature = "agent-api"\)\]\r?\npub use agent_api::\*;/, message: 'agent-api must gate its public exports' },
-      { regex: /#\[cfg\(feature = "plugin-runtime"\)\]\r?\nmod plugin;/, message: 'plugin-runtime must gate its source module' },
-      { regex: /#\[cfg\(feature = "plugin-runtime"\)\]\r?\npub use plugin::\{/, message: 'plugin-runtime must gate its public exports' },
-      { regex: /#\[cfg\(feature = "hook-function-runtime"\)\]\r?\nmod hook_function;/, message: 'hook-function-runtime must gate its source module' },
-      { regex: /#\[cfg\(feature = "hook-function-runtime"\)\]\r?\npub use hook_function::\*;/, message: 'hook-function-runtime must gate its public exports' },
-      { regex: /#\[cfg\(feature = "product-search"\)\]\r?\nmod product_search;/, message: 'product-search must gate its source module' },
-      { regex: /#\[cfg\(feature = "product-search"\)\]\r?\npub use product_search::ProductSearchPort;/, message: 'product-search must gate its public exports' },
-      { regex: /#\[cfg\(feature = "script-tool-runtime"\)\]\r?\nmod script_tool;/, message: 'script-tool-runtime must gate its source module' },
-      { regex: /#\[cfg\(feature = "script-tool-runtime"\)\]\r?\npub use script_tool::\{/, message: 'script-tool-runtime must gate its public exports' },
-      { regex: /#\[cfg\(feature = "workspace-ports"\)\]\r?\nmod workspace_ports;/, message: 'workspace-ports must gate its source module' },
-      { regex: /#\[cfg\(feature = "workspace-ports"\)\]\r?\npub use workspace_ports::\*;/, message: 'workspace-ports must gate its public exports' },
-      { regex: /#\[cfg\(feature = "terminal-port"\)\]\r?\nmod terminal_port;/, message: 'terminal-port must gate its source module' },
-      { regex: /#\[cfg\(feature = "terminal-port"\)\]\r?\npub use terminal_port::\*;/, message: 'terminal-port must gate its public exports' },
-      { regex: /#\[cfg\(feature = "remote-exec-port"\)\]\r?\nmod remote_exec_port;/, message: 'remote-exec-port must gate its source module' },
-      { regex: /#\[cfg\(feature = "remote-exec-port"\)\]\r?\npub use remote_exec_port::\*;/, message: 'remote-exec-port must gate its public exports' },
-      { regex: /#\[cfg\(feature = "remote-workspace-ports"\)\]\r?\nmod remote_workspace_ports;/, message: 'remote-workspace-ports must gate its source module' },
-      { regex: /#\[cfg\(feature = "remote-workspace-ports"\)\]\r?\npub use remote_workspace_ports::\*;/, message: 'remote-workspace-ports must gate its public exports' },
-      { regex: /#\[cfg\(feature = "runtime-event-port"\)\]\r?\nmod runtime_event_port;/, message: 'runtime-event-port must gate its source module' },
-      { regex: /#\[cfg\(feature = "runtime-event-port"\)\]\r?\npub use runtime_event_port::\*;/, message: 'runtime-event-port must gate its public exports' },
-      { regex: /#\[cfg\(feature = "git-port"\)\]\r?\nmod git_port;/, message: 'git-port must gate its source module' },
-      { regex: /#\[cfg\(feature = "git-port"\)\]\r?\npub use git_port::\*;/, message: 'git-port must gate its public exports' },
-      { regex: /#\[cfg\(feature = "tool-runtime-handles"\)\]\r?\nmod tool_runtime_handles;/, message: 'tool-runtime-handles must gate its source module' },
-      { regex: /#\[cfg\(feature = "tool-runtime-handles"\)\]\r?\npub use tool_runtime_handles::\*;/, message: 'tool-runtime-handles must gate its public exports' },
+      ...Object.entries({
+        'agent-api': 'AgentSessionCreateRequest',
+        'hook-function-runtime': 'HookFunctionRuntime',
+        'workspace-ports': 'SessionStoragePathRequest',
+        'terminal-port': 'TerminalPort',
+        'remote-exec-port': 'RemoteExecPort',
+        'remote-workspace-ports': 'RemoteWorkspacePort',
+        'runtime-event-port': 'RuntimeEventSink',
+        'git-port': 'GitPort',
+        'tool-runtime-handles': 'ToolRuntimeHandles',
+      }).map(([feature, contract]) => ({
+        regex: new RegExp(String.raw`#\[cfg\(feature = "${feature}"\)\]\s*pub use obf_agent_core::ports::(?:\{[^}]*\b${contract}\b[^}]*\}|${contract});`),
+        message: `${feature} must gate its published ${contract} exports`,
+      })),
+      ...Object.entries({ 'plugin-runtime': 'plugin', 'script-tool-runtime': 'script_tool', 'product-search': 'product_search' }).flatMap(([feature, group]) => [
+        {
+          regex: new RegExp(String.raw`#\[cfg\(feature = "${feature}"\)\]\s*use obf_agent_core::ports as ${group};`),
+          message: `${feature} must take ${group} contracts from the published SDK`,
+        },
+        {
+          regex: new RegExp(String.raw`#\[cfg\(feature = "${feature}"\)\]\s*pub use ${group}::`),
+          message: `${feature} must gate its public exports`,
+        },
+      ]),
     ],
   },
   {
     path: 'src/crates/execution/tool-contracts/src/lib.rs',
     reason: 'tool-contract capability features must gate their owned source modules and exports',
     patterns: [
-      { regex: /#\[cfg\(feature = "acp-bridge"\)\]\r?\npub mod acp_tool_bridge;/, message: 'acp-bridge must gate its source module' },
+      { regex: /#\[cfg\(feature = "acp-bridge"\)\]\r?\npub use obf_agent_runtime::host::tools::acp_tool_bridge;/, message: 'acp-bridge must gate its source module' },
       { regex: /#\[cfg\(feature = "acp-bridge"\)\]\r?\npub use acp_tool_bridge::\{/, message: 'acp-bridge must gate its public exports' },
-      { regex: /#\[cfg\(feature = "mcp-bridge"\)\]\r?\npub mod mcp_tool_bridge;/, message: 'mcp-bridge must gate its source module' },
+      { regex: /#\[cfg\(feature = "mcp-bridge"\)\]\r?\npub use obf_agent_runtime::host::tools::mcp_tool_bridge;/, message: 'mcp-bridge must gate its source module' },
       { regex: /#\[cfg\(feature = "mcp-bridge"\)\]\r?\npub use mcp_tool_bridge::\{/, message: 'mcp-bridge must gate its public exports' },
-      { regex: /#\[cfg\(feature = "computer-use-contract"\)\]\r?\npub mod computer_use;/, message: 'computer-use-contract must gate its source module' },
-      { regex: /#\[cfg\(feature = "element-token"\)\]\r?\npub mod element_token;/, message: 'element-token must gate its source module' },
+      { regex: /#\[cfg\(feature = "computer-use-contract"\)\]\r?\npub use obf_agent_runtime::host::tools::computer_use;/, message: 'computer-use-contract must gate its source module' },
+      { regex: /#\[cfg\(feature = "element-token"\)\]\r?\npub use obf_agent_runtime::host::tools::element_token;/, message: 'element-token must gate its source module' },
     ],
   },
   {
@@ -5785,7 +5752,7 @@ export const requiredContentRules = [
         message: 'missing dialog trigger source compatibility re-export',
       },
       {
-        regex: /openbitfun_agent_runtime::subagent_task::subagent_task_completion_result/,
+        regex: /obf_agent_runtime::host::subagent_task::subagent_task_completion_result/,
         message: 'missing delegated command provider-neutral Task result formatting',
       },
     ],
@@ -5807,11 +5774,11 @@ export const requiredContentRules = [
       },
       {
         regex:
-          /use openbitfun_agent_runtime::scheduler::\{(?=[\s\S]*ActiveDialogTurn)(?=[\s\S]*AgentSessionReplyAction)(?=[\s\S]*AgentSessionReplyPlan)(?=[\s\S]*BackgroundDeliveryAction)(?=[\s\S]*BackgroundDeliveryFacts)(?=[\s\S]*BackgroundInjectionKind)(?=[\s\S]*DialogSteeringAction)(?=[\s\S]*DialogTurnQueue)(?=[\s\S]*resolve_agent_session_reply_action)(?=[\s\S]*resolve_background_delivery_action)(?=[\s\S]*resolve_background_delivery_injection)(?=[\s\S]*resolve_dialog_steering_action)[\s\S]*\};/,
+          /use obf_agent_runtime::host::scheduler::\{(?=[\s\S]*ActiveDialogTurn)(?=[\s\S]*AgentSessionReplyAction)(?=[\s\S]*AgentSessionReplyPlan)(?=[\s\S]*BackgroundDeliveryAction)(?=[\s\S]*BackgroundDeliveryFacts)(?=[\s\S]*BackgroundInjectionKind)(?=[\s\S]*DialogSteeringAction)(?=[\s\S]*DialogTurnQueue)(?=[\s\S]*resolve_agent_session_reply_action)(?=[\s\S]*resolve_background_delivery_action)(?=[\s\S]*resolve_background_delivery_injection)(?=[\s\S]*resolve_dialog_steering_action)[\s\S]*\};/,
         message: 'missing agent-runtime scheduler owner imports',
       },
       {
-        regex: /use openbitfun_agent_runtime::scheduler::execution::\{CancellationEffects, DialogExecution\}/,
+        regex: /use obf_agent_runtime::host::scheduler::execution::\{CancellationEffects, DialogExecution\}/,
         message: 'the Core facade must use the live scheduler and cancellation owner',
       },
       {
@@ -5827,7 +5794,7 @@ export const requiredContentRules = [
     patterns: [
       {
         regex:
-          /pub use openbitfun_agent_runtime::scheduler::\{[\s\S]*DialogRoundInjectionInterrupt[\s\S]*SessionRoundInjectionBuffer[\s\S]*\};/,
+          /pub use obf_agent_runtime::host::scheduler::\{[\s\S]*DialogRoundInjectionInterrupt[\s\S]*SessionRoundInjectionBuffer[\s\S]*\};/,
         message: 'missing agent-runtime round-boundary state compatibility re-export',
       },
       {
@@ -5849,7 +5816,7 @@ export const requiredContentRules = [
       },
       {
         regex:
-          /pub use openbitfun_agent_runtime::thread_goal::\{[\s\S]*build_thread_goal_continuation_plan[\s\S]*goal_tool_response[\s\S]*should_skip_goal_for_turn[\s\S]*ThreadGoalRuntime[\s\S]*\};/,
+          /pub use obf_agent_runtime::host::thread_goal::\{[\s\S]*build_thread_goal_continuation_plan[\s\S]*goal_tool_response[\s\S]*should_skip_goal_for_turn[\s\S]*ThreadGoalRuntime[\s\S]*\};/,
         message: 'missing thread goal runtime owner compatibility re-export',
       },
     ],
@@ -7797,7 +7764,7 @@ export const requiredContentRules = [
         message: 'missing agent-runtime subagent override contract',
       },
       {
-        regex: /pub use openbitfun_agent_runtime::agents::\{[\s\S]*SubAgentSource[\s\S]*SubagentListScope[\s\S]*SubagentQueryContext[\s\S]*SubagentStateReason[\s\S]*\};/,
+        regex: /pub use obf_agent_runtime::host::agents::\{[\s\S]*SubAgentSource[\s\S]*SubagentListScope[\s\S]*SubagentQueryContext[\s\S]*SubagentStateReason[\s\S]*\};/,
         message: 'missing agent-runtime subagent registry contract re-export',
       },
       {

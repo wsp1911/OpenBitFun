@@ -314,7 +314,7 @@ pub(crate) async fn imported_hook_generation(
 pub(crate) async fn enabled_imported_hook_layers(
     workspace: Option<&str>,
 ) -> ExternalSourceOperationResult<
-    Vec<openbitfun_agent_runtime::native_hooks::AgentHookSettingsLayer>,
+    Vec<obf_agent_runtime::host::native_hooks::AgentHookSettingsLayer>,
 > {
     let stores = stores_for(workspace).await?;
     let mut layers = stores
@@ -648,7 +648,7 @@ fn not_found(detail: &str) -> ExternalSourceOperationError {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use openbitfun_agent_runtime::native_hooks::{
+    use obf_agent_runtime::host::native_hooks::{
         AgentHookEvent, AgentHookScope, AgentHookSettings, AgentHookSettingsLayer,
     };
     use openbitfun_product_domains::external_hook_import::{

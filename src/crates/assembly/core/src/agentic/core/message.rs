@@ -1,5 +1,5 @@
 //! Compatibility exports for production context and model history.
-pub use openbitfun_agent_runtime::message::*;
+pub use obf_agent_runtime::host::message::*;
 
 #[cfg(test)]
 mod tests {

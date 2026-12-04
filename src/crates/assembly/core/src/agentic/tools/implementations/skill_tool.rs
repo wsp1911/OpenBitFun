@@ -327,18 +327,18 @@ impl Tool for SkillTool {
             .and_then(Value::as_str)
             .filter(|s| !s.trim().is_empty());
         let file_delivery = context.custom_data
-            .get(openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY)
+            .get(obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY)
             .and_then(Value::as_bool) == Some(true);
         if file_delivery && skill_data.key == "user::openbitfun-system::visualize" {
             skill_data.content =
-                openbitfun_agent_runtime::remote_file_delivery::remote_file_delivery_reminder()
+                obf_agent_runtime::host::remote_file_delivery::remote_file_delivery_reminder()
                     .to_owned();
         }
         if let Some(request) = user_request.filter(|_| delivery_brief) {
             if file_delivery {
                 if skill_data.key != "user::openbitfun-system::visualize" {
                     skill_data.content.push_str("\n\n");
-                    skill_data.content.push_str(openbitfun_agent_runtime::remote_file_delivery::remote_file_delivery_reminder());
+                    skill_data.content.push_str(obf_agent_runtime::host::remote_file_delivery::remote_file_delivery_reminder());
                 }
             } else {
                 skill_data.content.push_str("\n\nDelivery in this conversation: follow the format the user actually requested. A request for a working visual object alone, e.g. ‘做一个沙漏吧’, is an inline simulation: use visualize when available. A request for a webpage of that object, e.g. ‘做一个沙漏网页’, requires an independently openable webpage and its file link. Delivering a webpage does not request opening the user’s browser. When you need to check a standalone file, use a private headless check, never a visible ControlHub browser, foreground window, or persistent preview server unless the user asks to open it. A design skill supplies styling; choosing it does not turn the request into a website. Continue an existing project change when the conversation supplies that target.");
@@ -1230,7 +1230,7 @@ Use the remote project skill.
         let root = tempfile::tempdir().unwrap();
         let mut context = local_context(root.path().into());
         context.custom_data.insert(
-            openbitfun_agent_runtime::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY
+            obf_agent_runtime::host::remote_file_delivery::TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY
                 .into(),
             true.into(),
         );

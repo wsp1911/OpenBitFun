@@ -11,11 +11,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     PermissionReply, PermissionReplySource, PermissionRequest, PermissionRequestEvent,
     PortErrorKind, RuntimeError, TurnTokenUsage,
 };
-use openbitfun_agent_runtime::thread_goal::{ThreadGoalRunDisposition, ThreadGoalRunTracker};
+use obf_agent_runtime::host::thread_goal::{ThreadGoalRunDisposition, ThreadGoalRunTracker};
 use openbitfun_agent_tools::effective_tool_invocation;
 use openbitfun_events::{AgenticEvent, ToolEventIdentity};
 use tokio::time::Instant;
@@ -625,7 +625,7 @@ impl ExecMode {
         let mut goal_run = ThreadGoalRunTracker::new(
             self.runtime
                 .agent_runtime()
-                .get_thread_goal(openbitfun_agent_runtime::sdk::AgentThreadGoalGetRequest {
+                .get_thread_goal(obf_agent_runtime::host::AgentThreadGoalGetRequest {
                     session_id: session_id.clone(),
                     workspace_path: self.workspace_display(),
                     remote_connection_id: None,
@@ -796,9 +796,9 @@ impl ExecMode {
                         Err(error) => format!("Failed to listen for execution interrupt: {error}"),
                     };
                     let cancellation = if pending_goal_turn.is_some() {
-                        self.runtime.agent_runtime().cancel_turn(openbitfun_agent_runtime::sdk::AgentTurnCancellationRequest {
+                        self.runtime.agent_runtime().cancel_turn(obf_agent_runtime::host::AgentTurnCancellationRequest {
                             session_id: session_id.clone(), turn_id: None,
-                            source: Some(openbitfun_agent_runtime::sdk::AgentSubmissionSource::Cli),
+                            source: Some(obf_agent_runtime::host::AgentSubmissionSource::Cli),
                             requester_session_id: None, reason: Some("user_cancelled".into()),
                             wait_timeout_ms: None, cancel_descendants: true,
                         }).await.map(|_| ()).map_err(|error| anyhow::anyhow!(error.into_message()))
@@ -810,9 +810,9 @@ impl ExecMode {
                     }
                     if pending_goal_turn.is_some() {
                         if let Err(error) = self.runtime.agent_runtime().update_thread_goal_status(
-                            openbitfun_agent_runtime::sdk::AgentThreadGoalUpdateStatusRequest {
+                            obf_agent_runtime::host::AgentThreadGoalUpdateStatusRequest {
                                 session_id: session_id.clone(), workspace_path: self.workspace_display(),
-                                status: openbitfun_agent_runtime::sdk::ThreadGoalStatus::Paused,
+                                status: obf_agent_runtime::host::ThreadGoalStatus::Paused,
                                 turn_id: None,
                             }
                         ).await {

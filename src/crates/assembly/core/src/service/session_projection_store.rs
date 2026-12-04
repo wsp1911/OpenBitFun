@@ -11,7 +11,7 @@
 //! dropped, so the two never describe the same thing at the same time.
 
 use super::session_projection_format::LoggedEvent;
-use openbitfun_agent_runtime::sdk::{SessionEventProjectionStore, StoredSessionEvents};
+use obf_agent_runtime::host::{SessionEventProjectionStore, StoredSessionEvents};
 use openbitfun_events::AgenticEvent;
 use std::collections::HashMap;
 use std::fs::{File, OpenOptions};

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 
-use openbitfun_agent_runtime::deep_review::{
+use obf_agent_runtime::host::deep_review::{
     remediation::{
         PostFixReviewScope, ReviewFixItemState, ReviewFixRun, ReviewFixRunState,
         ReviewRemediationPlan, ReviewRemediationProgress, ReviewRemediationTracking,
@@ -22,8 +22,8 @@ use openbitfun_agent_runtime::deep_review::{
     },
     ReviewTargetEvidence, ReviewTargetEvidenceSource, REVIEW_FIXER_AGENT_TYPE,
 };
-use openbitfun_agent_runtime::permission::PermissionRequestManager;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::permission::PermissionRequestManager;
+use obf_agent_runtime::host::{
     AgentEventReceiver, AgentEventSource, AgentRuntime, AgentSessionForkAtTurnRequest,
     AgentSessionForkBeforeTurnRequest, AgentSessionForkPort, AgentSessionForkRequest,
     AgentSessionForkResult, AgentSessionLifecycleStatus, AgentSessionLineageCancellationRequest,
@@ -333,7 +333,7 @@ pub fn core_permission_request_manager() -> Result<Arc<PermissionRequestManager>
 
     let path_manager = crate::infrastructure::PathManager::new()
         .map_err(|error| format!("Failed to initialize permission path manager: {error}"))?;
-    let manager = openbitfun_agent::permissions::request_manager(
+    let manager = obf_agent_runtime::permissions::request_manager(
         path_manager.user_data_dir().join("permissions"),
     );
     let _ = PERMISSION_REQUEST_MANAGER.set(manager);
@@ -865,7 +865,7 @@ impl CoreProductAgentRuntime {
         coordinator: Arc<ConversationCoordinator>,
         scheduler: Arc<DialogScheduler>,
         token_usage_service: Arc<TokenUsageService>,
-        event_journal: Arc<openbitfun_agent_runtime::sdk::SessionEventJournal>,
+        event_journal: Arc<obf_agent_runtime::host::SessionEventJournal>,
     ) -> Result<AgentRuntime, String> {
         Self::build_session_surface(coordinator, scheduler, token_usage_service)
             .map(|runtime| runtime.with_session_event_journal(event_journal))
@@ -1440,7 +1440,7 @@ impl CoreAgentRuntimeCompatibility {
         session_id: &str,
         report_tool_id: &str,
     ) -> OpenBitFunResult<(
-        Vec<openbitfun_agent_runtime::deep_review::report::IncompleteReviewCheck>,
+        Vec<obf_agent_runtime::host::deep_review::report::IncompleteReviewCheck>,
         ReviewTargetEvidence,
         SessionMetadata,
     )> {
@@ -1461,7 +1461,7 @@ impl CoreAgentRuntimeCompatibility {
             .deep_review_run_manifest
             .as_ref()
             .map_or_else(Vec::new, |manifest| {
-                openbitfun_agent_runtime::deep_review::report::incomplete_review_checks(
+                obf_agent_runtime::host::deep_review::report::incomplete_review_checks(
                     &result, manifest, &evidence,
                 )
             });
@@ -1873,7 +1873,7 @@ impl CoreAgentRuntimeCompatibility {
         refresh_external_discovery: bool,
     ) -> OpenBitFunResult<SessionMetadataPage> {
         use futures::StreamExt;
-        use openbitfun_agent_runtime::session_state::SessionState;
+        use obf_agent_runtime::host::session_state::SessionState;
         use openbitfun_services_core::session::page::{
             empty_session_metadata_page, SessionActivitySummary,
         };
@@ -1923,7 +1923,7 @@ impl CoreAgentRuntimeCompatibility {
             }
         }
         let manager = self.coordinator.get_session_manager();
-        let questions = openbitfun_agent_runtime::user_questions::get_user_input_manager()
+        let questions = obf_agent_runtime::host::user_questions::get_user_input_manager()
             .pending_question_counts();
         let selected = futures::stream::iter(selected)
             .map(|metadata| {
@@ -3954,7 +3954,7 @@ mod tests {
     use std::time::Duration;
 
     use crate::service::session::SessionTranscriptExportOptions;
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         AgentEventSource, AgentRuntime, AgentTurnSettlementPort, AgentTurnSettlementRequest,
         AgentTurnSettlementResult, AgentTurnSettlementStatus,
     };
@@ -4002,7 +4002,7 @@ mod tests {
         set_workspace_runtime_service_for_current_test, WorkspaceRuntimeService,
     };
     use crate::util::errors::OpenBitFunError;
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         AgentSessionForkAtTurnRequest, AgentSessionForkBeforeTurnRequest, AgentSessionForkPort,
         AgentSessionForkRequest, AgentSessionUsagePort, AgentSessionUsageRequest, PortErrorKind,
     };

@@ -1,8 +1,8 @@
-use openbitfun_agent_runtime::permission::{
+use obf_agent_runtime::host::permission::{
     PERMISSION_APPROVAL_STRATEGY_CONTEXT_KEY, PERMISSION_MODE_CONTEXT_KEY,
 };
-use openbitfun_agent_runtime::sdk::{PermissionRequest, AUTO_APPROVE_ASK_CONTEXT_KEY};
-use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+use obf_agent_runtime::host::{PermissionRequest, AUTO_APPROVE_ASK_CONTEXT_KEY};
+use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
 use openbitfun_runtime_ports::PermissionMode;
 use serde_json::{Map, Value};
 
@@ -93,14 +93,14 @@ pub(crate) fn permission_request_targets_session(
 #[cfg(test)]
 mod tests {
     use super::{approval_metadata, permission_request_targets_session, CliApprovalPolicy};
-    use openbitfun_agent_runtime::permission::{
+    use obf_agent_runtime::host::permission::{
         PERMISSION_APPROVAL_STRATEGY_CONTEXT_KEY, PERMISSION_MODE_CONTEXT_KEY,
     };
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         PermissionDelegationContext, PermissionRequest, PermissionRequestSource,
         PermissionRequestSourceKind, AUTO_APPROVE_ASK_CONTEXT_KEY,
     };
-    use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+    use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
     use serde_json::Map;
 
     fn request() -> PermissionRequest {

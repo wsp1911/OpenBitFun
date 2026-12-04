@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use openbitfun_agent_runtime::runtime::AgentRuntimeBuilder;
+use obf_agent_runtime::host::AgentRuntimeBuilder;
 use openbitfun_product_capabilities::{
     product_assembly_plan_for_profile, DeliveryProfile, ProductAssembler, ProductAssemblyError,
     ProductAssemblyInput,

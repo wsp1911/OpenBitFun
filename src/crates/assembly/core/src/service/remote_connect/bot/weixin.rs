@@ -29,7 +29,7 @@ use super::{BotConfig, BotRuntimeFence, SavedBotConnection};
 use crate::agentic::coordination::get_global_coordinator;
 use crate::agentic::events::{AgenticEvent, EventSubscriber};
 use crate::service::remote_connect::remote_server::ImageAttachment;
-use openbitfun_agent_runtime::event_bus::EventSubscriberResult;
+use obf_agent_runtime::host::event_bus::EventSubscriberResult;
 
 const LONG_POLL_TIMEOUT_SECS: u64 = 36;
 

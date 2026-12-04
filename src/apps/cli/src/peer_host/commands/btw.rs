@@ -9,7 +9,7 @@ use std::collections::HashSet;
 use std::future::Future;
 use std::sync::{Arc, OnceLock};
 
-use openbitfun_agent_runtime::sdk::AgentSessionRestoreRequest;
+use obf_agent_runtime::host::AgentSessionRestoreRequest;
 use openbitfun_core::agentic::coordination::{
     btw_turn_id, get_global_coordinator, ConversationCoordinator, DialogSubmissionPolicy,
     DialogTriggerSource,

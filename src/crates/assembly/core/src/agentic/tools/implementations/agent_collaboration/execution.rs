@@ -75,16 +75,16 @@ fn forward_subagent_invocation_context(
     context: &ToolUseContext,
     subagent_context: &mut HashMap<String, String>,
 ) {
-    use openbitfun_agent_runtime::permission::{
+    use obf_agent_runtime::host::permission::{
         AUTO_APPROVE_ASK_CONTEXT_KEY, PERMISSION_MODE_CONTEXT_KEY,
     };
-    use openbitfun_agent_runtime::remote_file_delivery::{
+    use obf_agent_runtime::host::remote_file_delivery::{
         TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY, TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY,
     };
-    use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+    use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
 
     for key in [
-        openbitfun_agent_runtime::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY,
+        obf_agent_runtime::host::permission::PERMISSION_REPLIES_AVAILABLE_CONTEXT_KEY,
         USER_INPUT_AVAILABLE_CONTEXT_KEY,
         AUTO_APPROVE_ASK_CONTEXT_KEY,
         TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY,
@@ -1332,8 +1332,8 @@ impl AgentExecutionTool {
         };
 
         let (mut data, mut result_for_assistant) =
-            openbitfun_agent_runtime::subagent_task::subagent_task_completion_result(
-                openbitfun_agent_runtime::subagent_task::SubagentTaskCompletionResultInput {
+            obf_agent_runtime::host::subagent_task::subagent_task_completion_result(
+                obf_agent_runtime::host::subagent_task::SubagentTaskCompletionResultInput {
                     delegate_target_label: &delegate_target_label,
                     result_text: &result.text,
                     context_mode: context_mode.as_str(),
@@ -1372,11 +1372,11 @@ impl AgentExecutionTool {
 #[cfg(test)]
 mod target_context_tests {
     use super::*;
-    use openbitfun_agent_runtime::deep_review::{
+    use obf_agent_runtime::host::deep_review::{
         append_tool_use_context_data, ReviewTargetEvidence,
     };
-    use openbitfun_agent_runtime::permission::AUTO_APPROVE_ASK_CONTEXT_KEY;
-    use openbitfun_agent_runtime::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
+    use obf_agent_runtime::host::permission::AUTO_APPROVE_ASK_CONTEXT_KEY;
+    use obf_agent_runtime::host::user_questions::USER_INPUT_AVAILABLE_CONTEXT_KEY;
 
     fn parent_tool_context() -> ToolUseContext {
         ToolUseContext {
@@ -1499,7 +1499,7 @@ mod target_context_tests {
 
     #[test]
     fn desktop_cards_child_context_preserves_remote_origin() {
-        use openbitfun_agent_runtime::remote_file_delivery::{
+        use obf_agent_runtime::host::remote_file_delivery::{
             TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY, TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY,
         };
         for key in [
@@ -1561,7 +1561,7 @@ mod target_context_tests {
 
     #[test]
     fn child_context_inherits_the_parent_resolved_permission_mode() {
-        use openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY;
+        use obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY;
 
         let mut parent = parent_tool_context();
         parent.custom_data.insert(
@@ -1577,7 +1577,7 @@ mod target_context_tests {
 
     #[test]
     fn child_context_rejects_an_unparseable_permission_mode() {
-        use openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY;
+        use obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY;
 
         let mut parent = parent_tool_context();
         parent.custom_data.insert(
@@ -1595,7 +1595,7 @@ mod target_context_tests {
 
     #[test]
     fn child_context_leaves_unset_permission_mode_for_global_fallback() {
-        use openbitfun_agent_runtime::permission::PERMISSION_MODE_CONTEXT_KEY;
+        use obf_agent_runtime::host::permission::PERMISSION_MODE_CONTEXT_KEY;
 
         let parent = parent_tool_context();
         let mut child = HashMap::new();

@@ -758,7 +758,7 @@ pub fn permission_prompt(workspace_id: String, request: &PermissionRequest) -> F
 /// A pending user question as a prompt.
 pub fn question_prompt(
     workspace_id: String,
-    question: &openbitfun_agent_runtime::user_questions::PendingUserQuestion,
+    question: &obf_agent_runtime::host::user_questions::PendingUserQuestion,
 ) -> FleetPrompt {
     let title = question
         .questions
@@ -845,7 +845,7 @@ pub fn dispatch_question_prompt(
 pub struct CoreFleetDigestSource {
     workspace_service: Arc<crate::service::workspace::WorkspaceService>,
     compatibility: crate::product_runtime::CoreAgentRuntimeCompatibility,
-    agent_runtime: openbitfun_agent_runtime::sdk::AgentRuntime,
+    agent_runtime: obf_agent_runtime::host::AgentRuntime,
     dispatch: Option<Arc<dyn FleetDispatchPromptSource>>,
 }
 
@@ -853,7 +853,7 @@ impl CoreFleetDigestSource {
     pub fn new(
         workspace_service: Arc<crate::service::workspace::WorkspaceService>,
         compatibility: crate::product_runtime::CoreAgentRuntimeCompatibility,
-        agent_runtime: openbitfun_agent_runtime::sdk::AgentRuntime,
+        agent_runtime: obf_agent_runtime::host::AgentRuntime,
     ) -> Self {
         Self {
             workspace_service,
@@ -993,7 +993,7 @@ impl CoreFleetDigestSource {
             }
             Err(error) => log::debug!("Fleet digest without permissions: {}", error.into_message()),
         }
-        let questions = openbitfun_agent_runtime::user_questions::get_user_input_manager();
+        let questions = obf_agent_runtime::host::user_questions::get_user_input_manager();
         for session_id in questions.pending_question_counts().into_keys() {
             for question in questions.pending_question_snapshot(&session_id).questions {
                 if question.session_id != session_id {

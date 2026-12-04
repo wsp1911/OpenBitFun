@@ -2,7 +2,7 @@
 
 use serde_json::{json, Value};
 
-use openbitfun_agent_runtime::sdk::{PermissionGrantKey, PermissionReply};
+use obf_agent_runtime::host::{PermissionGrantKey, PermissionReply};
 use openbitfun_core::agentic::workspace::WorkspaceBinding;
 use openbitfun_core::service::workspace::WorkspaceKind;
 

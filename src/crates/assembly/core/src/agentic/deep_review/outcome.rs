@@ -1,7 +1,7 @@
 //! Derive a bounded PR Review outcome from a saved report, under the Session write owner.
 
-use openbitfun_agent_runtime::deep_review::target_evidence::ReviewTargetEvidence;
-use openbitfun_agent_runtime::deep_review::{CODE_REVIEW_AGENT_TYPE, DEEP_REVIEW_AGENT_TYPE};
+use obf_agent_runtime::host::deep_review::target_evidence::ReviewTargetEvidence;
+use obf_agent_runtime::host::deep_review::{CODE_REVIEW_AGENT_TYPE, DEEP_REVIEW_AGENT_TYPE};
 use openbitfun_agent_tools::effective_tool_invocation;
 use openbitfun_services_core::session::{
     DialogTurnData, DialogTurnKind, SessionMetadata, ToolItemData, TurnStatus,

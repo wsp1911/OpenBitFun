@@ -6,7 +6,7 @@ use crate::agentic::tools::pipeline::SubagentParentInfo;
 use crate::agentic::tools::ToolRuntimeRestrictions;
 use crate::agentic::workspace::WorkspaceServices;
 use crate::agentic::WorkspaceBinding;
-pub use openbitfun_agent_runtime::events::FinishReason;
+pub use obf_agent_runtime::host::events::FinishReason;
 use openbitfun_agent_tools::LoadedDeferredToolSpec;
 use openbitfun_core_types::ModelRequestContext;
 use openbitfun_runtime_ports::{

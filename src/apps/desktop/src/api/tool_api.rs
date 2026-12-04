@@ -2,7 +2,7 @@
 
 use crate::host::State;
 use log::error;
-use openbitfun_agent_runtime::sdk::AgentUserAnswersRequest;
+use obf_agent_runtime::host::AgentUserAnswersRequest;
 use openbitfun_core::agentic::tools::product_runtime::{build_tool_info, ToolInfoDto};
 use openbitfun_core::agentic::{
     tools::framework::ToolUseContext,

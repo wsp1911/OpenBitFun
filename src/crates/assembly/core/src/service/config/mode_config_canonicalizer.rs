@@ -12,7 +12,7 @@ use crate::service::config::types::{
     AgentProfileConfig, AgentProfileView, ParentSubagentOverrideConfig,
 };
 use crate::util::errors::*;
-use openbitfun_agent_runtime::skills::normalize_user_mode_skill_overrides;
+use obf_agent_runtime::host::skills::normalize_user_mode_skill_overrides;
 use openbitfun_runtime_ports::PermissionRule;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};

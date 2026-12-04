@@ -6,8 +6,8 @@ use std::collections::{HashMap, HashSet, VecDeque};
 /// This module only maintains transient state needed for TUI rendering.
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use openbitfun_agent_runtime::prompt_markup::strip_prompt_markup;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::prompt_markup::strip_prompt_markup;
+use obf_agent_runtime::host::{
     PermissionRequest, SessionTranscript, TranscriptContent, TranscriptMessage,
 };
 use openbitfun_agent_tools::effective_tool_invocation;
@@ -1668,7 +1668,7 @@ mod tests {
     use super::{
         ChatState, FlowItem, ModelTokenUsageSnapshot, PermissionReconcileOutcome, ToolDisplayStatus,
     };
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         PermissionDelegationContext, PermissionRequest, PermissionRequestSource,
         PermissionRequestSourceKind, SessionTranscript, TranscriptContent, TranscriptMessage,
         TranscriptToolCall,

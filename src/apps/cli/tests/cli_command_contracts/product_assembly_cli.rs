@@ -407,7 +407,7 @@ fn interactive_tui_operations_use_runtime_and_domain_services() {
     const CLI_CARGO: &str = include_str!("../../Cargo.toml");
 
     assert!(
-        !STARTUP_PAGE.contains("openbitfun_agent_runtime::sdk::AgentRuntime"),
+        !STARTUP_PAGE.contains("obf_agent_runtime::host::AgentRuntime"),
         "the startup controller must use the existing CLI runtime client instead of AgentRuntime"
     );
     assert!(

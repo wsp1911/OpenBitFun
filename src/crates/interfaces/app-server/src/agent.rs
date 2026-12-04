@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use agent_client_protocol::{Error, Result};
-use openbitfun_agent_runtime::sdk::{AgentEventSource, AgentRuntime, PortErrorKind, RuntimeError};
+use obf_agent_runtime::host::{AgentEventSource, AgentRuntime, PortErrorKind, RuntimeError};
 use openbitfun_core::service::git::GitError;
 use openbitfun_runtime_ports::{AgentContextReloadPort, ProductSearchPort};
 

@@ -2,10 +2,10 @@
 
 Scope: this guide applies to `src/crates/execution/agent-runtime`.
 
-`openbitfun-agent-runtime` owns portable agent runtime decisions,
-session/config/context facts, lifecycle helper state, and the narrow
-port-backed `sdk` / `AgentRuntime` facade that can be built and tested without
-`openbitfun-core`.
+The full runtime comes from the crates.io dependency `obf-agent-runtime`.
+Product assemblies import `obf_agent_runtime::host` directly. This crate
+forwards its full-runtime API and retains standalone feature slices for
+migration tools. Make shared runtime changes in OpenBitFun-SDK.
 
 ## Feature Boundaries
 

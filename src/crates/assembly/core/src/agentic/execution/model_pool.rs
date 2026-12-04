@@ -7,7 +7,7 @@ use crate::service::config::{
     types::{model_runtime_binding_fingerprint, AIConfig},
 };
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
-use openbitfun_agent_runtime::model_pool::{Candidate, ModelPoolRouter, Reservation};
+use obf_agent_runtime::host::model_pool::{Candidate, ModelPoolRouter, Reservation};
 use openbitfun_core_types::errors::AiProviderError;
 use openbitfun_core_types::model_pool::{
     ModelPoolBinding, ModelPoolContextBudget, ModelPoolMemberStatus,
@@ -246,7 +246,7 @@ impl ModelPoolRuntime {
 
     fn unavailable_error(
         pool_id: &str,
-        error: openbitfun_agent_runtime::model_pool::SelectionError,
+        error: obf_agent_runtime::host::model_pool::SelectionError,
         router: &ModelPoolRouter,
         candidates: &[Candidate],
         excluded: &BTreeSet<String>,

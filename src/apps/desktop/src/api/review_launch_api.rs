@@ -1,5 +1,5 @@
 //! Review launch: resolves a workspace Review target with Git, builds the
-//! launch plan (`openbitfun_agent_runtime::deep_review::launch_plan`) and
+//! launch plan (`obf_agent_runtime::host::deep_review::launch_plan`) and
 //! starts the read-only reviewer as a child session of the session that asked.
 //!
 //! Clients only send the intent, an optional file or folder scope and an
@@ -17,14 +17,14 @@ use crate::api::session_storage_path::desktop_session_storage_root;
 use crate::host::{HostHandle, State};
 use crate::runtime::DesktopRuntimeContext;
 use log::{info, warn};
-use openbitfun_agent_runtime::deep_review::launch_plan::{
+use obf_agent_runtime::host::deep_review::launch_plan::{
     parse_review_command, parse_review_git_range, plan_git_range_review, plan_pull_request_review,
     plan_workspace_review, review_child_session_id, scope_workspace_changes,
     stable_review_fingerprint, GitRangeReviewSnapshot, PullRequestReviewFile,
     PullRequestReviewSnapshot, ReviewGitRange, ReviewLaunchIntent, ReviewLaunchPlan,
     ReviewLaunchRefusal, UntrackedContentFact, WorkspaceChange, WorkspaceReviewSnapshot,
 };
-use openbitfun_agent_runtime::deep_review::{
+use obf_agent_runtime::host::deep_review::{
     remediation::{
         PostFixReviewScope, ReviewFixItemState, ReviewFixRunState, ReviewRemediationPlan,
         ReviewRemediationProgress, ReviewRemediationSelection, ReviewRemediationTracking,
@@ -34,7 +34,7 @@ use openbitfun_agent_runtime::deep_review::{
     ReviewTargetEvidence, ReviewTargetEvidenceSource, DEEP_REVIEW_AGENT_TYPE,
     REVIEW_FIXER_AGENT_TYPE,
 };
-use openbitfun_agent_runtime::session::keyed_lock::{KeyedAsyncLock, KeyedAsyncLockGuard};
+use obf_agent_runtime::host::session::keyed_lock::{KeyedAsyncLock, KeyedAsyncLockGuard};
 use openbitfun_core::agentic::coordination::ConversationCoordinator;
 use openbitfun_core::agentic::deep_review::history::{
     PullRequestReviewPage, PullRequestReviewRun, PullRequestReviewSelection, ReviewFreshness,
@@ -797,7 +797,7 @@ fn reopen_git_range(
     };
     let supported_agent = saved.agent_type == DEEP_REVIEW_AGENT_TYPE
         || (intent == ReviewLaunchIntent::Review
-            && saved.agent_type == openbitfun_agent_runtime::deep_review::CODE_REVIEW_AGENT_TYPE);
+            && saved.agent_type == obf_agent_runtime::host::deep_review::CODE_REVIEW_AGENT_TYPE);
     let linked = supported_agent
         && saved.workspace_id.as_deref() == Some(workspace_id)
         && saved.relationship.as_ref().is_some_and(|relationship| {

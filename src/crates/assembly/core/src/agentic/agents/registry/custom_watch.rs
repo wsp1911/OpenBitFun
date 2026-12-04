@@ -1,4 +1,4 @@
-use openbitfun_agent_runtime::custom_agent::CustomAgentDiscoveryRoots;
+use obf_agent_runtime::host::custom_agent::CustomAgentDiscoveryRoots;
 
 /// The mutex owning this state serializes discovery and publication. Watch events
 /// are consumed before a scan, so events arriving during it remain pending.

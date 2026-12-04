@@ -7452,7 +7452,7 @@ pub async fn external_source_read_only_snapshot(
 fn include_independent_resource_discovery(
     capabilities: &mut BTreeMap<EcosystemId, Vec<ExternalIntegrationCapabilityId>>,
 ) {
-    use openbitfun_agent_runtime::skills::{OPENBITFUN_SKILL_SOURCE_ID, PROJECT_SKILL_ROOTS};
+    use obf_agent_runtime::host::skills::{OPENBITFUN_SKILL_SOURCE_ID, PROJECT_SKILL_ROOTS};
     use openbitfun_product_domains::external_hook_catalog::ExternalHookSourceProvider;
 
     let skill = ExternalIntegrationCapabilityId::new("skill").expect("static capability");

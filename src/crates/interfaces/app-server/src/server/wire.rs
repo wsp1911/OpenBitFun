@@ -1,11 +1,11 @@
 //! Server-owned translations between behavior-light wire DTOs and runtime or
 //! service-owner types.
 
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentRunHandle, AgentRunRequest, AgentSessionRestoreRequest, AgentSessionRestoreResult,
     DialogSubmitOutcome, SessionSelector,
 };
-use openbitfun_agent_runtime::session_state::{ProcessingPhase, SessionState};
+use obf_agent_runtime::host::session_state::{ProcessingPhase, SessionState};
 use openbitfun_app_server_protocol::agent::{
     RunMessage, RunResponse, RunSessionSpec, SubmitDialogTurnBody, SubmitDialogTurnResponse,
 };
@@ -311,9 +311,9 @@ mod tests {
     #[test]
     fn runtime_session_state_maps_without_changing_wire_phase_names() {
         let state = super::session_state(
-            openbitfun_agent_runtime::session_state::SessionState::Processing {
+            obf_agent_runtime::host::session_state::SessionState::Processing {
                 current_turn_id: "turn-1".to_string(),
-                phase: openbitfun_agent_runtime::session_state::ProcessingPhase::ToolCalling,
+                phase: obf_agent_runtime::host::session_state::ProcessingPhase::ToolCalling,
             },
         );
 

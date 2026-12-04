@@ -16,7 +16,7 @@ use crate::service::config::global::GlobalConfigManager;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use async_trait::async_trait;
 use chrono::DateTime;
-use openbitfun_agent_runtime::remote_file_delivery::{
+use obf_agent_runtime::host::remote_file_delivery::{
     TOOL_CONTEXT_PEER_DEVICE_CONTROL_KEY, TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY,
 };
 use serde_json::{json, Map, Value};

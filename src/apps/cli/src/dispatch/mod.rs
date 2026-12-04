@@ -209,7 +209,7 @@ pub(crate) fn pending_dispatch_questions() -> Result<
 pub(crate) fn pending_dispatch_prompts() -> Result<
     Vec<(
         protocol::DispatchJobListEntry,
-        Vec<openbitfun_agent_runtime::sdk::PermissionRequest>,
+        Vec<obf_agent_runtime::host::PermissionRequest>,
     )>,
 > {
     DispatchStore::open_default()?.list_pending_dispatch_prompts()
@@ -381,7 +381,7 @@ async fn submit(mut request: DispatchSubmitRequest) -> Result<DispatchSubmitResp
     if !runner::is_supported() {
         return Err(runner::unsupported_error());
     }
-    openbitfun_agent_runtime::session_control::validate_session_id(&request.session_id)
+    obf_agent_runtime::host::session_control::validate_session_id(&request.session_id)
         .map_err(anyhow::Error::msg)?;
     let mut intent = request.clone();
     // Setup audit is observational metadata. A retry after an ambiguous SSH
@@ -761,7 +761,7 @@ fn answer(request: DispatchAnswerRequest) -> Result<DispatchAnswerResponse> {
     }
     if matches!(
         &request.reply,
-        openbitfun_agent_runtime::sdk::PermissionReply::Reject {
+        obf_agent_runtime::host::PermissionReply::Reject {
             feedback: Some(feedback)
         } if feedback.len() > MAX_DISPATCH_TEXT_BYTES
     ) {

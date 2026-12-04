@@ -47,7 +47,7 @@ pub mod startup_trace;
 mod update_maintenance;
 
 use crate::host::{HostHandle, HostTransportAdapter};
-use openbitfun_agent_runtime::sdk::{attach_session_event_cursor, SessionEventJournal};
+use obf_agent_runtime::host::{attach_session_event_cursor, SessionEventJournal};
 use openbitfun_core::agentic::tools::computer_use_capability::set_computer_use_host_available;
 use openbitfun_core::agentic::tools::computer_use_host::ComputerUseHostRef;
 use openbitfun_core::infrastructure::ai::AIClientFactory;

@@ -24,7 +24,7 @@ openbitfun-tool-packs = { path = "../../execution/tool-provider-groups" }
 
 [dev-dependencies]
 async-trait = { workspace = true }
-openbitfun-agent-runtime = { path = "../../execution/agent-runtime", features = ["agent-runtime"] }
+obf-agent-runtime.workspace = true
 openbitfun-runtime-ports = { path = "../../contracts/runtime-ports", features = ["agent-api"] }
 openbitfun-runtime-services = { path = "../../execution/runtime-services", features = ["test-support"] }
 tokio = { workspace = true, features = ["macros", "rt"] }

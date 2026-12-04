@@ -2,7 +2,7 @@ use agent_client_protocol::schema::{
     Annotations, BlobResourceContents, ContentBlock, EmbeddedResourceResource, ImageContent,
     ResourceLink, Role, TextResourceContents,
 };
-use openbitfun_agent_runtime::sdk::AgentInputAttachment;
+use obf_agent_runtime::host::AgentInputAttachment;
 
 pub(super) struct ParsedPrompt {
     pub(super) user_message: String,

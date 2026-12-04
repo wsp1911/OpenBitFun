@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use openbitfun_agent_runtime::sdk::{SessionEventJournal, SessionEventProjectionSnapshot};
+use obf_agent_runtime::host::{SessionEventJournal, SessionEventProjectionSnapshot};
 
 use super::session_application::{DesktopSessionExecutionSnapshot, DesktopSessionHostEffects};
 

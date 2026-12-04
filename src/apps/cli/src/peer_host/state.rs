@@ -5,7 +5,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Instant;
 
-use openbitfun_agent_runtime::sdk::{AgentRuntime, SessionEventJournal};
+use obf_agent_runtime::host::{AgentRuntime, SessionEventJournal};
 use openbitfun_core::product_runtime::CoreAgentRuntimeCompatibility;
 use openbitfun_core::service::filesystem::FileSystemService;
 use openbitfun_core::service::search::WorkspaceSearchService;

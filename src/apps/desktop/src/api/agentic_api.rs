@@ -17,8 +17,8 @@ use crate::runtime::{
     DesktopRuntimeContext, DesktopSessionApplicationError, DesktopSessionScopeRequest,
 };
 use crate::startup_trace::DesktopStartupTrace;
-use openbitfun_agent_runtime::deep_review::sanitize_focused_review_public_metadata;
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::deep_review::sanitize_focused_review_public_metadata;
+use obf_agent_runtime::host::{
     AgentDialogSteerRequest, AgentDialogTurnExecution, AgentDialogTurnRecoveryOutcome,
     AgentDialogTurnRecoveryRequest, AgentDialogTurnRequest, AgentInputAttachment,
     AgentSessionCreateResult, AgentSessionModeUpdateRequest, AgentSessionModelSelection,
@@ -722,7 +722,7 @@ pub(crate) fn running_turn_event_snapshot(
         } = event
         {
             queue_state.controls_available = queue_state.controls_available
-                && openbitfun_agent_runtime::deep_review::has_live_deep_review_reviewer_control(
+                && obf_agent_runtime::host::deep_review::has_live_deep_review_reviewer_control(
                     session_id,
                     turn_id,
                     &queue_state.tool_id,
@@ -3663,7 +3663,7 @@ pub async fn control_deep_review_queue(
         return Err("Missing tool_id".to_string());
     }
 
-    if !openbitfun_agent_runtime::deep_review::control_live_deep_review_reviewer_wait(
+    if !obf_agent_runtime::host::deep_review::control_live_deep_review_reviewer_wait(
         &request.session_id,
         &request.dialog_turn_id,
         &request.tool_id,

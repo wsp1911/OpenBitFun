@@ -59,7 +59,7 @@ openbitfun-core = { path = "../../crates/assembly/core", features = [
 openbitfun-events = { path = "../../crates/contracts/events" }
 openbitfun-core-types = { path = "../../crates/contracts/core-types" }
 openbitfun-acp = { path = "../../crates/interfaces/acp", default-features = false, features = ["client", "server"] }
-openbitfun-agent-runtime = { path = "../../crates/execution/agent-runtime", features = ["agent-runtime"] }
+obf-agent-runtime.workspace = true
 openbitfun-agent-runtime-ipc = { path = "../../crates/adapters/agent-runtime-ipc" }
 openbitfun-app-server = { path = "../../crates/interfaces/app-server" }
 openbitfun-runtime-ports = { path = "../../crates/contracts/runtime-ports", features = ["agent-api", "git-port", "permission", "plugin-runtime", "workspace-ports"] }

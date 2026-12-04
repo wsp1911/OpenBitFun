@@ -7,7 +7,7 @@ use crate::agentic::core::{
 use crate::agentic::session::TEST_MODEL_RESOLUTION_AI_CONFIG;
 use crate::agentic::tools::pipeline::SubagentParentInfo;
 use crate::service::config::types::{AIConfig, AIModelConfig};
-use openbitfun_agent_runtime::permission::AUTO_APPROVE_ASK_CONTEXT_KEY;
+use obf_agent_runtime::host::permission::AUTO_APPROVE_ASK_CONTEXT_KEY;
 use openbitfun_runtime_ports::{
     DelegationPolicy, PermissionEffect, PermissionRule, PermissionRuntimeCeiling,
     SubagentContextMode,

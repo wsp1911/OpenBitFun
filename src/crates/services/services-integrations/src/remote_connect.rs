@@ -1306,9 +1306,24 @@ pub fn remote_initial_sync_response(
     }
 }
 
+/// Product workspace-icon capability negotiated by remote clients.
+#[async_trait::async_trait]
+pub trait RemoteWorkspaceIconHost: Send + Sync {
+    fn supports_workspace_icons(&self) -> bool {
+        false
+    }
+
+    async fn workspace_icon(
+        &self,
+        _workspace_id: &str,
+    ) -> Result<openbitfun_core_types::workspace_icon::WorkspaceIconSnapshot, String> {
+        Err("This host does not support workspace icons".into())
+    }
+}
+
 pub async fn handle_remote_workspace_command<H>(host: &H, command: &RemoteCommand) -> RemoteResponse
 where
-    H: RemoteWorkspaceRuntimeHost + ?Sized,
+    H: RemoteWorkspaceRuntimeHost + RemoteWorkspaceIconHost + ?Sized,
 {
     match command {
         RemoteCommand::GetWorkspaceInfo => {
@@ -1369,7 +1384,7 @@ pub async fn generate_remote_initial_sync<H>(
     authenticated_user_id: Option<String>,
 ) -> RemoteResponse
 where
-    H: RemoteInitialSyncRuntimeHost + ?Sized,
+    H: RemoteInitialSyncRuntimeHost + RemoteWorkspaceIconHost + ?Sized,
 {
     let workspace = host.current_workspace().await;
     let workspace_path = workspace
@@ -4696,6 +4711,8 @@ mod tests {
 
     struct FakeWorkspaceHost;
 
+    impl super::RemoteWorkspaceIconHost for FakeWorkspaceHost {}
+
     #[async_trait::async_trait]
     impl RemoteWorkspaceRuntimeHost for FakeWorkspaceHost {
         async fn current_workspace(&self) -> Option<RemoteWorkspaceFacts> {
@@ -4778,7 +4795,7 @@ mod tests {
     struct IconWorkspaceHost;
 
     #[async_trait::async_trait]
-    impl RemoteWorkspaceRuntimeHost for IconWorkspaceHost {
+    impl super::RemoteWorkspaceIconHost for IconWorkspaceHost {
         fn supports_workspace_icons(&self) -> bool {
             true
         }
@@ -4808,6 +4825,10 @@ mod tests {
                 },
             )
         }
+    }
+
+    #[async_trait::async_trait]
+    impl RemoteWorkspaceRuntimeHost for IconWorkspaceHost {
         async fn current_workspace(&self) -> Option<RemoteWorkspaceFacts> {
             FakeWorkspaceHost.current_workspace().await
         }

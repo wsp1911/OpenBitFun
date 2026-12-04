@@ -20,8 +20,8 @@ use std::time::Duration;
 
 use agent_client_protocol::{ConnectionTo, ErrorCode, SentRequest};
 use async_trait::async_trait;
-use openbitfun_agent_runtime::event_queue::{EventQueue, EventQueueConfig};
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::event_queue::{EventQueue, EventQueueConfig};
+use obf_agent_runtime::host::{
     AgentEventSource, AgentEventStream, AgentRuntimeBuilder, AgentSessionArchiveStateRequest,
     AgentSessionCreateRequest, AgentSessionCreateResult, AgentSessionDeleteRequest,
     AgentSessionForkAtTurnRequest, AgentSessionForkPort, AgentSessionForkRequest,
@@ -63,7 +63,7 @@ use tokio::task::LocalSet;
 struct ExampleAgentProvider {
     created_sessions: Mutex<Vec<AgentSessionCreateRequest>>,
     submitted_turns: Mutex<Vec<AgentSubmissionRequest>>,
-    submitted_dialog_turns: Mutex<Vec<openbitfun_agent_runtime::sdk::AgentDialogTurnRequest>>,
+    submitted_dialog_turns: Mutex<Vec<obf_agent_runtime::host::AgentDialogTurnRequest>>,
 }
 
 #[async_trait]
@@ -99,17 +99,17 @@ impl AgentSubmissionPort for ExampleAgentProvider {
 }
 
 #[async_trait::async_trait]
-impl openbitfun_agent_runtime::sdk::AgentDialogTurnPort for ExampleAgentProvider {
+impl obf_agent_runtime::host::AgentDialogTurnPort for ExampleAgentProvider {
     async fn submit_dialog_turn(
         &self,
-        request: openbitfun_agent_runtime::sdk::AgentDialogTurnRequest,
-    ) -> PortResult<openbitfun_agent_runtime::sdk::DialogSubmitOutcome> {
+        request: obf_agent_runtime::host::AgentDialogTurnRequest,
+    ) -> PortResult<obf_agent_runtime::host::DialogSubmitOutcome> {
         self.submitted_dialog_turns
             .lock()
             .unwrap()
             .push(request.clone());
         Ok(
-            openbitfun_agent_runtime::sdk::DialogSubmitOutcome::Started {
+            obf_agent_runtime::host::DialogSubmitOutcome::Started {
                 session_id: request.session_id,
                 turn_id: request
                     .turn_id
@@ -119,7 +119,7 @@ impl openbitfun_agent_runtime::sdk::AgentDialogTurnPort for ExampleAgentProvider
     }
 }
 
-fn build_runtime() -> openbitfun_agent_runtime::sdk::AgentRuntime {
+fn build_runtime() -> obf_agent_runtime::host::AgentRuntime {
     let provider = Arc::new(ExampleAgentProvider::default());
     let events = AgentEventStream::new();
     AgentRuntimeBuilder::new()
@@ -377,12 +377,12 @@ impl ports::AgentSessionManagementPort for Phase2Provider {
 }
 
 #[async_trait]
-impl openbitfun_agent_runtime::sdk::AgentSessionRestorePort for Phase2Provider {
+impl obf_agent_runtime::host::AgentSessionRestorePort for Phase2Provider {
     async fn restore_session(
         &self,
-        request: openbitfun_agent_runtime::sdk::AgentSessionRestoreRequest,
-    ) -> PortResult<openbitfun_agent_runtime::sdk::AgentSessionRestoreResult> {
-        Ok(openbitfun_agent_runtime::sdk::AgentSessionRestoreResult {
+        request: obf_agent_runtime::host::AgentSessionRestoreRequest,
+    ) -> PortResult<obf_agent_runtime::host::AgentSessionRestoreResult> {
+        Ok(obf_agent_runtime::host::AgentSessionRestoreResult {
             session: ports::AgentSessionSummary {
                 session_id: request.session_id,
                 session_name: "Phase 2".to_string(),
@@ -520,9 +520,9 @@ impl ports::AgentSessionUsagePort for Phase2Provider {
     async fn generate_session_usage(
         &self,
         request: ports::AgentSessionUsageRequest,
-    ) -> PortResult<openbitfun_agent_runtime::sdk::SessionUsageReport> {
+    ) -> PortResult<obf_agent_runtime::host::SessionUsageReport> {
         Ok(
-            openbitfun_agent_runtime::sdk::SessionUsageReport::partial_unavailable(
+            obf_agent_runtime::host::SessionUsageReport::partial_unavailable(
                 request.session_id,
                 1_778_347_200_000,
             ),
@@ -738,7 +738,7 @@ impl ports::RuntimeEventSink for TestRuntimeEventSink {
 
 fn build_phase2_app_runtime() -> (OpenBitFunAppRuntime, Arc<Phase2Provider>) {
     let provider = Arc::new(Phase2Provider::default());
-    let services = openbitfun_agent_runtime::sdk::RuntimeServicesBuilder::new()
+    let services = obf_agent_runtime::host::RuntimeServicesBuilder::new()
         .with_filesystem(Arc::new(TestRuntimeService(
             ports::RuntimeServiceCapability::FileSystem,
         )))
@@ -1440,7 +1440,7 @@ async fn respond_permission_routes_to_the_permission_surface() {
                 .connect_with(client_transport, async |cx: ConnectionTo<AppServer>| {
                     let result = recv(cx.send_request(RespondPermissionMessage {
                         request_id: "perm-1".to_string(),
-                        reply: openbitfun_agent_runtime::sdk::PermissionReply::Once,
+                        reply: obf_agent_runtime::host::PermissionReply::Once,
                     }))
                     .await;
                     assert!(

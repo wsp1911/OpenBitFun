@@ -95,7 +95,7 @@ impl ChatView {
 
     pub(crate) fn show_workspace_diff(
         &mut self,
-        snapshot: openbitfun_agent_runtime::sdk::WorkspaceDiffSnapshot,
+        snapshot: obf_agent_runtime::host::WorkspaceDiffSnapshot,
     ) {
         self.workspace_diff.show(snapshot);
         self.popup_stack.push(PopupType::WorkspaceDiff);
@@ -561,7 +561,7 @@ impl ChatView {
 
     pub(crate) fn show_session_lineage_selector(
         &mut self,
-        snapshot: &openbitfun_agent_runtime::sdk::AgentSessionLineageSnapshot,
+        snapshot: &obf_agent_runtime::host::AgentSessionLineageSnapshot,
     ) {
         self.session_lineage_selector.show(snapshot);
         self.popup_stack.push(PopupType::SessionLineageSelector);

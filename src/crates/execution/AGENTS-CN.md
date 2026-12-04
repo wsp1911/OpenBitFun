@@ -19,6 +19,8 @@
 | `office-documents` | 可移植的 OOXML（docx、xlsx、pptx）文档模型、原子编辑操作和打包写出，供 `GenOfficeFile` 工具使用；只处理内存字节，不做 IO | [AGENTS.md](office-documents/AGENTS.md) |
 | `tool-execution` | 底层 file/search/tool IO helper、ExecCommand presentation facts、Computer Use loop/retry policy、prompt-safe tool context facts 和 provider-neutral tool runtime policy；Cargo package 仍为 `tool-runtime` | [AGENTS.md](tool-execution/AGENTS.md) |
 
+产品入口通过 crates.io 依赖引入 `obf_agent_runtime::host`。共享执行逻辑在 OpenBitFun-SDK 中维护，发版后更新工作区依赖。大仓的 `agent-runtime` 提供兼容导出和旧版迁移工具使用的独立契约。
+
 ## 放置规则
 
 - 可移植 execution 编排、agent lifecycle 契约、`PluginRuntimeClient` 可靠性逻辑、tool 契约、provider-neutral stream 契约和 execution facts 放到这里。

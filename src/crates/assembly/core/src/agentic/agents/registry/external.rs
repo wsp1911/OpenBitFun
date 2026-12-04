@@ -5,7 +5,7 @@ use crate::agentic::deep_review_policy::{
     CODE_REVIEW_AGENT_TYPE, DEEP_REVIEW_AGENT_TYPE, REVIEW_FIXER_AGENT_TYPE,
 };
 use log::{debug, warn};
-use openbitfun_agent_runtime::prompt_cache::prompt_cache_scope_key;
+use obf_agent_runtime::host::prompt_cache::prompt_cache_scope_key;
 use openbitfun_core_types::{
     SessionAgentRouteOwner, SessionContinuationPolicy, SessionModelBindingPolicy,
 };

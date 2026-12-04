@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 use tokio::sync::{broadcast, Mutex};
 
-use openbitfun_agent_runtime::sdk::{
+use obf_agent_runtime::host::{
     AgentContextReloadPort, AgentDialogSteerRequest, AgentDialogTurnExecution,
     AgentDialogTurnRequest, AgentEventReceiver, AgentInputAttachment,
     AgentMessageWorkspaceReferencesRequest, AgentRuntime, AgentSessionCompactionRequest,
@@ -378,7 +378,7 @@ pub(crate) struct CliAgentRuntimeClient {
     current_turn_id: Arc<Mutex<Option<String>>>,
     shared_agent_events: Option<SharedBroadcast<AgenticEventEnvelope>>,
     shared_permission_events:
-        Option<SharedBroadcast<openbitfun_agent_runtime::sdk::PermissionRequestEvent>>,
+        Option<SharedBroadcast<obf_agent_runtime::host::PermissionRequestEvent>>,
     shared_pending_permissions: Arc<RwLock<HashMap<String, PermissionRequest>>>,
 }
 
@@ -813,7 +813,7 @@ impl CliAgentRuntimeClient {
         root_session_id: &str,
         session_id: &str,
         expected_active_turn_id: &str,
-    ) -> Result<openbitfun_agent_runtime::sdk::AgentTurnCancellationResult> {
+    ) -> Result<obf_agent_runtime::host::AgentTurnCancellationResult> {
         let request = AgentSessionLineageCancellationRequest {
             workspace_id: self.workspace_id(),
             workspace_path: self.current_workspace_path().to_string_lossy().into_owned(),
@@ -873,12 +873,12 @@ impl CliAgentRuntimeClient {
                         .map_err(anyhow::Error::new)
                         .map_err(with_session_conflict_help)?;
                     let restored_turn_id = match &restored.state {
-                        openbitfun_agent_runtime::sdk::SessionState::Processing {
+                        obf_agent_runtime::host::SessionState::Processing {
                             current_turn_id,
                             ..
                         } => Some(current_turn_id.clone()),
-                        openbitfun_agent_runtime::sdk::SessionState::Idle
-                        | openbitfun_agent_runtime::sdk::SessionState::Error { .. } => None,
+                        obf_agent_runtime::host::SessionState::Idle
+                        | obf_agent_runtime::host::SessionState::Error { .. } => None,
                     };
                     let transcript = runtime
                         .read_session_transcript(SessionTranscriptRequest {
@@ -2230,9 +2230,9 @@ fn shared_receiver<T: Clone>(
 fn spawn_shared_event_bridge(
     mut source: broadcast::Receiver<RuntimeIpcClientEvent>,
     agent_sender: broadcast::Sender<AgenticEventEnvelope>,
-    permission_sender: broadcast::Sender<openbitfun_agent_runtime::sdk::PermissionRequestEvent>,
+    permission_sender: broadcast::Sender<obf_agent_runtime::host::PermissionRequestEvent>,
     agent_owner: SharedBroadcast<AgenticEventEnvelope>,
-    permission_owner: SharedBroadcast<openbitfun_agent_runtime::sdk::PermissionRequestEvent>,
+    permission_owner: SharedBroadcast<obf_agent_runtime::host::PermissionRequestEvent>,
     pending: Arc<RwLock<HashMap<String, PermissionRequest>>>,
 ) {
     tokio::spawn(async move {
@@ -2247,7 +2247,7 @@ fn spawn_shared_event_bridge(
                 })) => {
                     project_routed_permission_event(&mut event, &session_id);
                     match &event {
-                        openbitfun_agent_runtime::sdk::PermissionRequestEvent::Asked {
+                        obf_agent_runtime::host::PermissionRequestEvent::Asked {
                             request,
                         } => {
                             pending
@@ -2255,11 +2255,11 @@ fn spawn_shared_event_bridge(
                                 .unwrap_or_else(|poisoned| poisoned.into_inner())
                                 .insert(request.request_id.clone(), request.clone());
                         }
-                        openbitfun_agent_runtime::sdk::PermissionRequestEvent::Replied {
+                        obf_agent_runtime::host::PermissionRequestEvent::Replied {
                             request_id,
                             ..
                         }
-                        | openbitfun_agent_runtime::sdk::PermissionRequestEvent::Cancelled {
+                        | obf_agent_runtime::host::PermissionRequestEvent::Cancelled {
                             request_id,
                             ..
                         } => {
@@ -2321,10 +2321,10 @@ fn shared_disconnect_message(reason: Option<RuntimeIpcStreamInvalidationReason>)
 }
 
 fn project_routed_permission_event(
-    event: &mut openbitfun_agent_runtime::sdk::PermissionRequestEvent,
+    event: &mut obf_agent_runtime::host::PermissionRequestEvent,
     routed_session_id: &str,
 ) {
-    let openbitfun_agent_runtime::sdk::PermissionRequestEvent::Asked { request } = event else {
+    let obf_agent_runtime::host::PermissionRequestEvent::Asked { request } = event else {
         return;
     };
     if request.session_id == routed_session_id {
@@ -2348,7 +2348,7 @@ fn unexpected_shared_result(operation: &str) -> anyhow::Error {
 
 #[cfg(test)]
 mod recovery_tests {
-    use openbitfun_agent_runtime::sdk::{PortError, PortErrorKind, RuntimeError};
+    use obf_agent_runtime::host::{PortError, PortErrorKind, RuntimeError};
 
     use super::CliAgentRuntimeClient;
 
@@ -2377,7 +2377,7 @@ mod tests {
         SessionExecutionTargetKind, WorktreeLifecycle,
     };
 
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::{
         PermissionDelegationContext, PermissionRequest, PermissionRequestEvent,
         PermissionRequestSource, PermissionRequestSourceKind, PortError, PortErrorKind,
         RuntimeError,
@@ -2956,8 +2956,8 @@ mod dual_backend_behavior_tests {
     use std::time::Duration;
 
     use async_trait::async_trait;
-    use openbitfun_agent_runtime::event_queue::{EventQueue, EventQueueConfig};
-    use openbitfun_agent_runtime::sdk::{
+    use obf_agent_runtime::host::event_queue::{EventQueue, EventQueueConfig};
+    use obf_agent_runtime::host::{
         AgentDialogTurnPort, AgentDialogTurnRequest, AgentEventSource, AgentModeCatalogEntry,
         AgentModeCatalogPort, AgentModeCatalogQuery, AgentRuntime, AgentRuntimeBuilder,
         AgentSessionCreateRequest, AgentSessionCreateResult, AgentSessionDeleteRequest,
@@ -3048,7 +3048,7 @@ mod dual_backend_behavior_tests {
         workspace_id: String,
         event_queue: Arc<EventQueue>,
         sessions:
-            Arc<StdMutex<HashMap<String, openbitfun_agent_runtime::sdk::AgentSessionSummary>>>,
+            Arc<StdMutex<HashMap<String, obf_agent_runtime::host::AgentSessionSummary>>>,
         transcripts: Arc<StdMutex<HashMap<String, SessionTranscript>>>,
         cancellation_requests: Arc<StdMutex<Vec<AgentTurnCancellationRequest>>>,
         settlement_outcomes: Arc<StdMutex<HashMap<String, Option<PortError>>>>,
@@ -3071,8 +3071,8 @@ mod dual_backend_behavior_tests {
             session_id: impl Into<String>,
             session_name: impl Into<String>,
             agent_type: impl Into<String>,
-        ) -> openbitfun_agent_runtime::sdk::AgentSessionSummary {
-            openbitfun_agent_runtime::sdk::AgentSessionSummary {
+        ) -> obf_agent_runtime::host::AgentSessionSummary {
+            obf_agent_runtime::host::AgentSessionSummary {
                 session_id: session_id.into(),
                 session_name: session_name.into(),
                 agent_type: agent_type.into(),
@@ -3186,7 +3186,7 @@ mod dual_backend_behavior_tests {
         async fn list_sessions(
             &self,
             _request: AgentSessionListRequest,
-        ) -> PortResult<Vec<openbitfun_agent_runtime::sdk::AgentSessionSummary>> {
+        ) -> PortResult<Vec<obf_agent_runtime::host::AgentSessionSummary>> {
             Ok(self
                 .state
                 .sessions
@@ -3213,7 +3213,7 @@ mod dual_backend_behavior_tests {
 
         async fn rename_session(
             &self,
-            request: openbitfun_agent_runtime::sdk::AgentSessionRenameRequest,
+            request: obf_agent_runtime::host::AgentSessionRenameRequest,
         ) -> PortResult<()> {
             let mut sessions = self.state.sessions.lock().unwrap();
             let session = sessions.get_mut(&request.session_id).ok_or_else(|| {
@@ -3434,7 +3434,7 @@ mod dual_backend_behavior_tests {
     impl PermissionReplyStorePort for MemoryPermissionStore {
         async fn commit_permission_reply(
             &self,
-            _grants: Vec<openbitfun_agent_runtime::sdk::PermissionGrant>,
+            _grants: Vec<obf_agent_runtime::host::PermissionGrant>,
             audit: Vec<PermissionAuditRecord>,
         ) -> PortResult<()> {
             self.audit.lock().unwrap().extend(audit);
@@ -3821,7 +3821,7 @@ mod dual_backend_behavior_tests {
 
     #[tokio::test]
     async fn embedded_and_shared_questions_stop_timeout_and_cancel_without_an_answer() {
-        use openbitfun_agent_runtime::user_questions::{
+        use obf_agent_runtime::host::user_questions::{
             get_user_input_manager, PendingUserQuestion,
         };
         let root = tempfile::tempdir().unwrap();
@@ -3994,7 +3994,7 @@ mod dual_backend_behavior_tests {
 
         let response = client
             .request(RuntimeIpcOperation::GetSessionLineage {
-                request: openbitfun_agent_runtime::sdk::AgentSessionLineageRequest {
+                request: obf_agent_runtime::host::AgentSessionLineageRequest {
                     workspace_id: None,
                     workspace_path: fixture.workspace.to_string_lossy().into_owned(),
                     anchor_session_id: session.session_id,

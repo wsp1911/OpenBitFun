@@ -1,5 +1,5 @@
 use anyhow::{anyhow, Context, Result};
-use openbitfun_agent_runtime::sdk::AgentSessionUsageRequest;
+use obf_agent_runtime::host::AgentSessionUsageRequest;
 use openbitfun_core::agentic::get_agent_registry;
 use openbitfun_core::infrastructure::try_get_path_manager_arc;
 use openbitfun_core::plugin_runtime::{
@@ -531,7 +531,7 @@ pub(crate) async fn run_mcp_import(command: crate::mcp_import::McpImportCommand)
 }
 
 fn validate_usage_session_id(session_id: &str) -> Result<()> {
-    openbitfun_agent_runtime::session_control::validate_session_id(session_id)
+    obf_agent_runtime::host::session_control::validate_session_id(session_id)
         .map_err(anyhow::Error::msg)
 }
 

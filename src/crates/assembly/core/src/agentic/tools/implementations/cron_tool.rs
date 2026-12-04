@@ -17,7 +17,7 @@ use crate::service_agent_runtime::CoreServiceAgentRuntime;
 use crate::util::errors::{OpenBitFunError, OpenBitFunResult};
 use async_trait::async_trait;
 use chrono::{DateTime, Local, SecondsFormat, TimeZone};
-use openbitfun_agent_runtime::sdk::AgentRuntime;
+use obf_agent_runtime::host::AgentRuntime;
 use openbitfun_runtime_ports::{
     AgentSessionListRequest, AgentSessionWorkspaceBinding, AgentSessionWorkspaceRequest,
 };

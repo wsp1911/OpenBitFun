@@ -11,7 +11,7 @@ use crate::service::i18n::code_review_copy_for_language;
 use crate::util::errors::OpenBitFunResult;
 use async_trait::async_trait;
 use log::warn;
-use openbitfun_agent_runtime::deep_review::{
+use obf_agent_runtime::host::deep_review::{
     review_diff_budget_exhausted, review_diff_limited, review_target_stale,
 };
 use serde_json::{json, Value};

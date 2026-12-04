@@ -468,7 +468,7 @@ mod tests {
 
     #[tokio::test]
     async fn remote_question_interaction_stops_timeout_without_answering() {
-        use openbitfun_agent_runtime::user_questions::{
+        use obf_agent_runtime::host::user_questions::{
             wait_for_user_question_response, PendingUserQuestion, UserQuestionWaitOutcome,
         };
         let manager = crate::agentic::tools::user_input_manager::get_user_input_manager();

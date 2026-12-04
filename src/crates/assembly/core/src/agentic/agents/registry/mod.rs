@@ -254,10 +254,10 @@ impl AgentRegistry {
     }
 }
 
-impl openbitfun_agent_runtime::sdk::RuntimeAgentRegistry for AgentRegistry {
+impl obf_agent_runtime::host::RuntimeAgentRegistry for AgentRegistry {
     fn agent_ids(
         &self,
-        query: openbitfun_agent_runtime::sdk::RuntimeAgentRegistryQuery<'_>,
+        query: obf_agent_runtime::host::RuntimeAgentRegistryQuery<'_>,
     ) -> Vec<String> {
         let mut ids = self.read_agents().keys().cloned().collect::<Vec<_>>();
         if let Some(workspace_id) = query.workspace_id {
