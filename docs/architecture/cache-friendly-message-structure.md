@@ -39,7 +39,7 @@ Relevant code:
 - request assembly:
   `src/crates/assembly/core/src/agentic/execution/execution_engine.rs`
 - prepended reminder ordering:
-  `src/crates/execution/agent-runtime/src/prompt.rs`
+  [prompt.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/prompt.rs)
 - tool manifest resolution:
   `src/crates/assembly/core/src/agentic/tools/manifest_resolver.rs`
 
@@ -96,7 +96,7 @@ What usually breaks reuse:
 Relevant code:
 
 - cache model:
-  `src/crates/execution/agent-runtime/src/prompt_cache.rs`
+  [prompt_cache.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/prompt_cache.rs)
 - cache lifecycle:
   `src/crates/assembly/core/src/agentic/session/session_manager.rs`
 
@@ -369,9 +369,9 @@ If you intentionally need to reset or rewrite the prefix:
 - request assembly:
   `src/crates/assembly/core/src/agentic/execution/execution_engine.rs`
 - reminder ordering and prompt builder helpers:
-  `src/crates/execution/agent-runtime/src/prompt.rs`
+  [prompt.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/prompt.rs)
 - prompt cache model:
-  `src/crates/execution/agent-runtime/src/prompt_cache.rs`
+  [prompt_cache.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/prompt_cache.rs)
 - prompt cache lifecycle and listing baseline rebuild:
   `src/crates/assembly/core/src/agentic/session/session_manager.rs`
 - listing snapshots and diffs:

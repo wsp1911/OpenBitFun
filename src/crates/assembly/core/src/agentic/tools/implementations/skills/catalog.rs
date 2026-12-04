@@ -1,6 +1,6 @@
 //! Compatibility re-export for skill catalog facts.
 //!
-//! The provider-neutral owner lives in `openbitfun-agent-runtime`.
+//! The provider-neutral owner lives in `obf-agent-runtime`.
 
 pub use obf_agent_runtime::host::skills::builtin_skill_group_key;
 

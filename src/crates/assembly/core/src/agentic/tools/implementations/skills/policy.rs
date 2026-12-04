@@ -1,6 +1,6 @@
 //! Compatibility re-export for mode-aware built-in skill policy.
 //!
-//! The provider-neutral owner lives in `openbitfun-agent-runtime`.
+//! The provider-neutral owner lives in `obf-agent-runtime`.
 
 pub use obf_agent_runtime::host::skills::resolve_builtin_default_enabled;
 

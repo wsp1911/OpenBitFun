@@ -1,7 +1,7 @@
 //! Deep Review report product assembly bridge.
 //!
 //! Provider-neutral packet metadata, reliability-signal shaping, and cache
-//! updates are owned by `openbitfun-agent-runtime::deep_review::report`. This file
+//! updates are owned by `obf_agent_runtime::host::deep_review::report`. This file
 //! keeps core-only context lookup, diagnostics logging, and session metadata IO.
 
 use crate::agentic::coordination::get_global_coordinator;

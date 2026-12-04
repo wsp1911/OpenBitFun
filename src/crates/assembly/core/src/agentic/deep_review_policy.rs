@@ -1,7 +1,7 @@
 //! Deep Review core compatibility facade.
 //!
 //! Runtime-owned policy, budget, queue, manifest, and shared-context state live
-//! in `openbitfun-agent-runtime::deep_review`. Core only keeps product config
+//! in `obf_agent_runtime::host::deep_review`. Core only keeps product config
 //! loading here so existing callers keep their paths while ownership moves down.
 
 use crate::service::config::global::GlobalConfigManager;

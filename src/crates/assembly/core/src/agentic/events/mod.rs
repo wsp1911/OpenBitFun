@@ -1,6 +1,6 @@
 //! Core-compatible event layer facade.
 //!
-//! Provider-neutral queue and routing owners live in `openbitfun-agent-runtime`.
+//! Provider-neutral queue and routing owners live in `obf-agent-runtime`.
 
 pub mod queue {
     pub use obf_agent_runtime::host::event_queue::*;

@@ -18,60 +18,6 @@ export const publicApiContractSlices = [
   'external-integration-policy-contract',
 ];
 
-export const agentRuntimeRootPublicModules = [
-  // Portable account eligibility/switch decisions; no credential or provider IO.
-  // Owner contract: docs/architecture/subscription-account-routing-design.md.
-  'account_routing',
-  'channel_routing',
-  'agents',
-  'checkpoint',
-  'compression_prefetch',
-  'custom_agent',
-  'custom_subagent',
-  'deep_review',
-  'dialog_turn',
-  'event_bus',
-  'event_queue',
-  'event_router',
-  'event_source',
-  'events',
-  'evidence_ledger',
-  'model_pool',
-  'message',
-  'model_round',
-  'review_read_receipt',
-  'native_hooks',
-  'permission',
-  'post_call_hooks',
-  'prompt',
-  'prompt_cache',
-  'prompt_markup',
-  'prompt_suggestion',
-  'remote_file_delivery',
-  // Pure Router observation state/budgets consumed by Core, no concrete AI or IO.
-  'router_context',
-  // Pure Router summary admission and coalescing; Core supplies AI and IO.
-  'router_summary_queue',
-  'runtime',
-  'scheduled_job',
-  'scheduler',
-  'sdk',
-  'session',
-  'session_control',
-  'session_state',
-  'session_state_manager',
-  'side_question',
-  'skill_agent_snapshot',
-  'skills',
-  'structured_output',
-  'subagent_task',
-  'thread_goal',
-  'thread_goal_tools',
-  'turn_cancellation',
-  'turn_execution',
-  'user_questions',
-];
-
 const contractSlices = {
   frontendBackendCapabilityService: 'frontend-backend-capability-service',
   openbitfunPluginExtension: 'openbitfun-plugin-extension-contract',
@@ -1486,18 +1432,6 @@ export const managedPluginSourceServicePublicApiEntries = [
 );
 
 export const publicApiAllowlistRules = [
-  {
-    path: 'src/crates/execution/agent-runtime/src/lib.rs',
-    reason:
-      'Agent Runtime root must expose only the reviewed feature-owned capability modules',
-    allowedSymbols: agentRuntimeRootPublicModules,
-  },
-  {
-    path: 'src/crates/contracts/runtime-ports/src/plugin.rs',
-    reason:
-      'plugin runtime public contract symbols must stay explicitly budgeted and consumer-backed',
-    allowedSymbolEntries: pluginRuntimePublicApiEntries,
-  },
   {
     path: 'src/crates/contracts/runtime-ports/src/lib.rs',
     reason:

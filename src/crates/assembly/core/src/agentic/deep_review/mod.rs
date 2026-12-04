@@ -1,7 +1,7 @@
 //! Deep Review product assembly adapters.
 //!
 //! Provider-neutral policy, manifest, queue, budget, and shared-context state
-//! are owned by `openbitfun-agent-runtime::deep_review`. This module keeps old
+//! are owned by `obf_agent_runtime::host::deep_review`. This module keeps old
 //! core paths compatible while concrete report shaping and product tool side
 //! effects remain in core until separately migrated.
 

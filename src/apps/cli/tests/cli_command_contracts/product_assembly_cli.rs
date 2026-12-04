@@ -286,19 +286,6 @@ fn peer_session_control_and_usage_persistence_use_runtime_sdk() {
 }
 
 #[test]
-fn local_workspace_snapshot_port_does_not_expand_the_agent_runtime_sdk() {
-    const RUNTIME_SDK: &str = include_str!("../../../../crates/execution/agent-runtime/src/sdk.rs");
-    const LOCAL_SNAPSHOT_PORT: &str =
-        include_str!("../../../../crates/contracts/runtime-ports/src/local_workspace_snapshot.rs");
-
-    assert!(!RUNTIME_SDK.contains("LocalWorkspaceSnapshot"));
-    assert!(!LOCAL_SNAPSHOT_PORT.contains("remote_connection_id"));
-    assert!(!LOCAL_SNAPSHOT_PORT.contains("remote_ssh_host"));
-    assert!(!LOCAL_SNAPSHOT_PORT.contains("checkpoint_workspace"));
-    assert!(!LOCAL_SNAPSHOT_PORT.contains("rewind_workspace"));
-}
-
-#[test]
 fn interactive_tui_separates_runtime_deployment_from_domain_services() {
     const AGENT_MODULE: &str = include_str!("../../src/agent/mod.rs");
     const CLI_MANIFEST: &str = include_str!("../../Cargo.toml");

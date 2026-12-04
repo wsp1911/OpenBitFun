@@ -23,7 +23,6 @@ const repositoryRoot = path.resolve(path.dirname(scriptPath), '..');
 
 const retiredProductToken = `${'bit'}${'fun'}`;
 const shortPrefix = `${'b'}${'f'}`;
-const productIdentityOwner = 'src/crates/contracts/core-types/src/product_identity.rs';
 const retiredIdentityDataBoundaryFiles = new Set([
   'OPENBITFUN_LEGACY_DATA_MIGRATION_IMPLEMENTATION_PLAN.md',
   'OPENBITFUN_LEGACY_DATA_MIGRATION_INVENTORY.md',
@@ -156,7 +155,6 @@ const identityRules = Object.freeze([
     id: 'duplicate-product-identity-owner',
     description: 'product identity compile-time environment read outside the canonical owner',
     pattern: /\b(?:option_)?env!\s*\(\s*["']OPENBITFUN_(?:PRODUCT_ID|DATA_NAMESPACE|HIDDEN_DATA_DIRECTORY)["']\s*\)/gu,
-    allowedFiles: new Set([productIdentityOwner]),
   }),
   Object.freeze({
     id: 'pre-1.0-openbitfun-minimum-version',

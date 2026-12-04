@@ -8,8 +8,6 @@ export const crateLayoutRules = [
   { crateName: 'permission-contracts', layer: 'contracts', path: 'src/crates/contracts/permission-contracts' },
   { crateName: 'product-domains', layer: 'contracts', path: 'src/crates/contracts/product-domains' },
   { crateName: 'runtime-ports', layer: 'contracts', path: 'src/crates/contracts/runtime-ports' },
-
-  { crateName: 'agent-runtime', layer: 'execution', path: 'src/crates/execution/agent-runtime' },
   { crateName: 'agent-workflows', layer: 'execution', path: 'src/crates/execution/agent-workflows' },
   { crateName: 'agent-stream', layer: 'execution', path: 'src/crates/execution/agent-stream' },
   { crateName: 'agent-tools', layer: 'execution', path: 'src/crates/execution/tool-contracts' },
@@ -19,8 +17,6 @@ export const crateLayoutRules = [
   { crateName: 'tool-runtime', layer: 'execution', path: 'src/crates/execution/tool-execution' },
   { crateName: 'office-documents', layer: 'execution', path: 'src/crates/execution/office-documents' },
   { crateName: 'native-ui', layer: 'execution', path: 'src/crates/execution/native-ui' },
-
-  { crateName: 'agent', layer: 'assembly', path: 'src/crates/assembly/agent' },
   { crateName: 'agent-content', layer: 'assembly', path: 'src/crates/assembly/agent-content' },
   { crateName: 'product-capabilities', layer: 'assembly', path: 'src/crates/assembly/product-capabilities' },
   { crateName: 'external-sources', layer: 'assembly', path: 'src/crates/assembly/external-sources' },

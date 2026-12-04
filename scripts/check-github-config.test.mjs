@@ -505,7 +505,7 @@ test('keeps Rust CI independent, restore-only on PRs, and target-focused', () =>
   const linuxCommands = runtimeSteps
     .filter((step) => step.if === "runner.os == 'Linux'")
     .map((step) => step.run);
-  assert.ok(linuxCommands.includes('cargo test --locked -p openbitfun-acp -p openbitfun-agent-runtime'));
+  assert.ok(linuxCommands.includes('cargo test --locked -p openbitfun-acp -p openbitfun-core-types -p openbitfun-legacy-migration-adapters'));
   assert.ok(linuxCommands.includes('cargo test --locked -p openbitfun-sdk-host -p openbitfun-sdk-host-app'));
   assert.ok(linuxCommands.some((command) => command.startsWith('cargo test --locked -p terminal-core ')));
 

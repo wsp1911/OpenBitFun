@@ -58,7 +58,7 @@
 | 配置 | [AuthConfig](../../src/crates/contracts/config-contracts/src/types.rs)、[渠道配置](../../src/crates/contracts/config-contracts/src/channel_routing.rs)、[旧账号配置保护](../../src/crates/contracts/config-contracts/src/protected_account_models.rs) | 保留现有形状，先统一运行流程，不借本次收敛做数据迁移 |
 | 路由 | [账号 source](../../src/crates/assembly/core/src/infrastructure/ai/account_client_source.rs)与[渠道 source](../../src/crates/assembly/core/src/infrastructure/ai/channel_client_source.rs)继续分别拥有账号/渠道事实与已有偏好，共同失败决策已接线 | 工厂与回合回归覆盖同渠道账号和跨渠道顺序；完整原生 runner 仍需重新对齐当前界面，不另建通用调度框架 |
 | 请求执行 | [客户端工厂](../../src/crates/assembly/core/src/infrastructure/ai/client_factory.rs)、[RoundExecutor](../../src/crates/assembly/core/src/agentic/execution/round_executor.rs)已接入账号与渠道路径，初始准备结果向回合传递，HTTP/流失败共用候选恢复入口 | 保持唯一回合预算；历史要求原来源时重新解析，实时授权检查仍在发送前进行 |
-| 额度 | [adapter](../../src/crates/adapters/ai-adapters/src/subscription_auth/quota.rs)提供快照并解释模型级资格，[Runtime](../../src/crates/execution/agent-runtime/src/account_routing.rs)校验资格的身份、模型及有效期 | 计费组合解释及对应回归已移至 adapter；保留旧快照，不扩大拒绝范围。服务商真实额度语义仍未验收 |
+| 额度 | [adapter](../../src/crates/adapters/ai-adapters/src/subscription_auth/quota.rs)提供快照并解释模型级资格，[Runtime](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/account_routing.rs)校验资格的身份、模型及有效期 | 计费组合解释及对应回归已移至 adapter；保留旧快照，不扩大拒绝范围。服务商真实额度语义仍未验收 |
 | 状态与统计 | [路由偏好](../../src/crates/services/services-core/src/routing_state.rs)、[逐尝试账本](../../src/crates/services/services-core/src/token_usage/service.rs)及页面已有接线 | 后端尝试归属、未知用量与不重计能力保留；统计继续消费逐尝试账本。渠道绑定与账号回放来源分别记录，不把同渠道换账号拆成不同渠道 |
 | 产品入口 | 模型设置按服务商管理账号，并展示账号或已保存模型的额度；连接编辑保留固定账号、账号池及主备渠道配置 | DOM、API 与设备作用域契约分别验证；完整原生 runner 需与当前界面重新对齐，不将历史结果视为本版验收 |
 | 跨进程容量 | 独立服务原语保留，产品路径已撤出 | 不作为本方案依赖；普通请求不读写容量文件，旧文件原样保留 |
@@ -310,7 +310,7 @@ Magpie 仅作为候选、故障切换和回归案例的参考，不照搬其网�
 按实际修改选择最近 owner 的窄命令，不为文档重写或单一行为调整运行全仓构建：
 
 - 认证、额度与发送前身份：[AI adapters 指南](../../src/crates/adapters/ai-adapters/AGENTS.md)。
-- 候选与切换纯决策：[Agent Runtime 指南](../../src/crates/execution/agent-runtime/AGENTS.md)。
+- 候选与切换纯决策：[Agent Runtime 指南](https://docs.rs/obf-agent-runtime/0.1.1/obf_agent_runtime/host/)。
 - 工厂、回合、工具和跨协议 mock：[Core 指南](../../src/crates/assembly/core/AGENTS.md)、[执行指南](../../src/crates/assembly/core/src/agentic/execution/AGENTS.md)。
 - 配置与旧格式：[配置契约指南](../../src/crates/contracts/config-contracts/AGENTS.md)。
 - 路由状态与用量：[Services Core 指南](../../src/crates/services/services-core/AGENTS.md)。

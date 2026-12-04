@@ -1,23 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix, relative } from 'node:path';
 
-export const agentRuntimeIntegrationTestTargets = [
-  { name: 'agent_definition_contracts', path: 'tests/agent_definition_contracts.rs', requiredFeatures: ['agent-runtime'] },
-  { name: 'agent_interaction_contracts', path: 'tests/agent_interaction_contracts.rs', requiredFeatures: ['agent-runtime'] },
-  { name: 'agent_long_horizon_contracts', path: 'tests/agent_long_horizon_contracts.rs', requiredFeatures: ['agent-runtime'] },
-  { name: 'agent_session_contracts', path: 'tests/agent_session_contracts.rs', requiredFeatures: ['agent-runtime'] },
-  {
-    name: 'native_hook_execution_contracts',
-    path: 'tests/native_hook_execution_contracts.rs',
-    requiredFeatures: ['native-hook-runtime'],
-  },
-  {
-    name: 'native_hook_settings_contracts',
-    path: 'tests/native_hook_settings_contracts.rs',
-    requiredFeatures: ['native-hook-settings'],
-  },
-];
-
 export const agentWorkflowsIntegrationTestTargets = [
   {
     name: 'deep_research_contracts',
@@ -834,13 +817,6 @@ function checkExplicitIntegrationTestTopology(root, {
     leafSources,
     allowedLeafCfgLines,
   }).map((message) => ({ path: manifestPath, line: 1, message }));
-}
-
-export function checkAgentRuntimeIntegrationTestTopology(root) {
-  return checkExplicitIntegrationTestTopology(root, {
-    cratePath: 'src/crates/execution/agent-runtime',
-    expectedTargets: agentRuntimeIntegrationTestTargets,
-  });
 }
 
 export function checkCliIntegrationTestTopology(root) {

@@ -37,7 +37,7 @@ Instead, it separates two relatively stable layers:
 - the user-context reminder
 
 The cache model lives in
-`src/crates/execution/agent-runtime/src/prompt_cache.rs`.
+[prompt_cache.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/prompt_cache.rs).
 
 Core still exposes `src/crates/assembly/core/src/agentic/session/prompt_cache.rs`, but
 that file is now a compatibility facade that re-exports the owner types from
@@ -201,11 +201,11 @@ Agent modes.
 Relevant code:
 
 - the Agentic prompt identity and coding profile facts:
-  `src/crates/execution/agent-runtime/src/agents.rs`
+  [agents.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/agents.rs)
 - the Agentic definition:
   `src/crates/assembly/core/src/agentic/agents/definitions/modes/agentic.rs`
 - built-in Skill catalog and mode policy:
-  `src/crates/execution/agent-runtime/src/skills/`
+  [skills/](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/skills/)
 
 Skill availability and loading use the dynamic listing path described below.
 Invoking a coding workflow therefore does not create another base Agent prompt
@@ -240,7 +240,7 @@ Relevant code:
 - baseline reminder reuse:
   `ExecutionEngine::build_cached_prepended_prompt_reminders(...)`
 - reminder ordering owner:
-  `src/crates/execution/agent-runtime/src/prompt.rs`
+  [prompt.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/prompt.rs)
 
 The strategy is:
 
@@ -520,7 +520,7 @@ The most important implementation choices are:
 ## Implementation Map
 
 - Prompt cache model:
-  `src/crates/execution/agent-runtime/src/prompt_cache.rs`
+  [prompt_cache.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/prompt_cache.rs)
 - Prompt cache lifecycle:
   `src/crates/assembly/core/src/agentic/session/session_manager.rs`
 - Request assembly and cache hits:
@@ -533,7 +533,7 @@ The most important implementation choices are:
   `src/crates/assembly/core/src/agentic/coordination/coordinator.rs`
   and `src/apps/desktop/src/api/btw_api.rs`
 - Shared coding-mode identities:
-  `src/crates/execution/agent-runtime/src/agents.rs`
+  [agents.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/agents.rs)
 - Dynamic skill/agent listing snapshots:
   `src/crates/assembly/core/src/agentic/skill_agent_snapshot.rs`
 - Provider cache telemetry:

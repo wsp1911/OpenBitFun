@@ -8,7 +8,6 @@
 
 | Crate | 职责 | 本地文档 |
 |---|---|---|
-| `agent-runtime` | 可移植 Agent / Session / Turn 生命周期事实、调度与取消决策、prompt/cache/context facts、hooks、goal、扩展契约和 port-backed `AgentRuntime` facade | [AGENTS.md](agent-runtime/AGENTS.md) |
 | `agent-workflows` | 与 UI、协议和具体 I/O 无关的命名产品工作流策略；当前承载 DeepResearch 报告后处理 | [AGENTS.md](agent-workflows/AGENTS.md) |
 | `agent-stream` | Provider-neutral stream DTO、tool-call 累积和 replay 契约 | [AGENTS.md](agent-stream/AGENTS.md) |
 | `tool-contracts` | Tool 契约、execution gate、input validation 和 result presentation 契约；Cargo package 仍为 `openbitfun-agent-tools` | [AGENTS.md](tool-contracts/AGENTS.md) |
@@ -19,7 +18,7 @@
 | `office-documents` | 可移植的 OOXML（docx、xlsx、pptx）文档模型、原子编辑操作和打包写出，供 `GenOfficeFile` 工具使用；只处理内存字节，不做 IO | [AGENTS.md](office-documents/AGENTS.md) |
 | `tool-execution` | 底层 file/search/tool IO helper、ExecCommand presentation facts、Computer Use loop/retry policy、prompt-safe tool context facts 和 provider-neutral tool runtime policy；Cargo package 仍为 `tool-runtime` | [AGENTS.md](tool-execution/AGENTS.md) |
 
-产品入口通过 crates.io 依赖引入 `obf_agent_runtime::host`。共享执行逻辑在 OpenBitFun-SDK 中维护，发版后更新工作区依赖。大仓的 `agent-runtime` 提供兼容导出和旧版迁移工具使用的独立契约。
+产品入口通过 crates.io 依赖引入 `obf_agent_runtime::host`。共享执行逻辑在 OpenBitFun-SDK 中维护，发版后更新工作区依赖。旧版迁移工具也使用发布包的 Agent 和 Skill 解析接口。
 
 ## 放置规则
 

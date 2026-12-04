@@ -2,9 +2,9 @@
 
 Scope: this guide applies to `src/crates/execution/runtime-services`.
 
-`openbitfun-runtime-services` owns typed runtime service assembly. It connects
-runtime-facing ports to injected providers without becoming a concrete platform
-implementation layer.
+This crate exposes the published `obf_agent_runtime::host::services` API to product callers.
+Maintain shared implementations in OpenBitFun-SDK. Product tests here exercise
+the compatibility exports against the version in the workspace lockfile.
 
 ## Guardrails
 

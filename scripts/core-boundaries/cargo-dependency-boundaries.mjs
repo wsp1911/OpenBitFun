@@ -223,10 +223,6 @@ const CORE_TOKIO_AGGREGATES = new Set([
   'tools-browser-web',
   'tools-mcp',
 ]);
-const AGENT_RUNTIME_TOKIO_FEATURES = new Map([
-  ['native-hook-runtime', ['io-util', 'macros', 'process', 'rt', 'sync', 'time']],
-  ['agent-runtime', ['io-util', 'macros', 'process', 'rt', 'sync', 'time']],
-]);
 
 const TOKIO_DEPENDENCY_POLICY_EXCLUDED_PACKAGES = new Set();
 
@@ -1360,14 +1356,10 @@ export function findTokioDependencyFeatureViolations(packages) {
       const featureOwnedCoreRuntime =
         pkg.name === 'openbitfun-core'
         && (dependency.kind ?? null) === null;
-      const featureOwnedAgentRuntime =
-        pkg.name === 'openbitfun-agent-runtime'
-        && (dependency.kind ?? null) === null;
       if (
         featureOwnedIntegrationRuntime
         || featureOwnedServicesCoreRuntime
         || featureOwnedCoreRuntime
-        || featureOwnedAgentRuntime
       ) {
         const actual = [...features].sort();
         const expected = [...(featureOwnedCoreRuntime
@@ -1409,12 +1401,6 @@ export function findTokioDependencyFeatureViolations(packages) {
         pkg,
         CORE_TOKIO_FEATURES,
         CORE_TOKIO_AGGREGATES,
-      ));
-    }
-    if (pkg.name === 'openbitfun-agent-runtime') {
-      violations.push(...findOwnedTokioFeatureViolations(
-        pkg,
-        AGENT_RUNTIME_TOKIO_FEATURES,
       ));
     }
   }
@@ -2838,14 +2824,18 @@ export function checkCargoDependencyLayersSafely({ root, crateLayoutRules }) {
   }
 }
 
-function checkPublishedAgentRuntime(packages, resolvedPackages) {
+export function checkPublishedAgentRuntime(packages, resolvedPackages) {
   const registry = 'registry+https://github.com/rust-lang/crates.io-index';
   const violations = [];
   const directConsumers = new Set([
     'openbitfun-core', 'openbitfun-cli', 'openbitfun-desktop', 'openbitfun-server',
-    'openbitfun-acp', 'openbitfun-app-server', 'openbitfun-sdk-host', 'openbitfun-sdk-host-app',
+    'openbitfun-legacy-migration-adapters', 'openbitfun-acp', 'openbitfun-app-server',
+    'openbitfun-sdk-host', 'openbitfun-sdk-host-app',
   ]);
   for (const pkg of packages) {
+    if (['openbitfun-agent', 'openbitfun-agent-runtime'].includes(pkg.name)) {
+      violations.push({ path: pkg.manifest_path, line: 1, message: 'Product assemblies must use the published runtime' });
+    }
     const dependencies = pkg.dependencies.filter((dep) => dep.name === 'obf-agent-runtime');
     if (directConsumers.has(pkg.name) && !dependencies.some((dep) => !dep.kind || dep.kind === 'normal')) {
       violations.push({ path: pkg.manifest_path, line: 1, message: `${pkg.name} must depend directly on the published agent runtime` });

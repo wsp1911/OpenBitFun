@@ -11,6 +11,7 @@ import {
   collectCargoMetadataPackages,
   discoverCargoManifestPaths,
   findCargoLayerViolations,
+  checkPublishedAgentRuntime,
   findFeatureGatedTestTargetViolations,
   findProductEntrypointCoreFeatureViolations,
   findReqwestDependencyFeatureViolations,
@@ -45,7 +46,6 @@ import {
   optionalDependencyFeatureOwnerRules,
 } from './core-boundaries/rules/feature-rules.mjs';
 import {
-  agentRuntimeRootPublicModules,
   forbiddenContentRules,
   forbiddenContentUnderRules,
   publicApiAllowlistRules,
@@ -130,31 +130,6 @@ test('workspace instruction owner requires family priority and non-empty fallbac
     'workspace_instruction_families_select_agents_then_claude_then_opencode',
     'workspace_instruction_files_reads_agents_then_claude_and_skips_empty_files',
   )));
-});
-
-test('builtin agent catalog requires the GeneralPurpose fast model default', () => {
-  const rule = requiredContentRules.find(
-    rule => rule.path === 'src/crates/execution/agent-runtime/src/agents.rs'
-      && rule.patterns.some(pattern => pattern.message.includes('GeneralPurpose')),
-  );
-  assert.ok(rule);
-  const mapping = `builtin_agent_spec(
-    "GeneralPurpose",
-    SubAgent,
-    "fast",
-    SubagentVisibilityPolicy::public(),
-  )`;
-  const catalog = `fn builtin_agent_definition_specs() {
-    ${mapping};
-    SubagentVisibilityPolicy::restricted(["Claw"]);
-  }`;
-  const accepts = text => rule.patterns.every(({ regex }) => regex.test(text));
-  assert.ok(accepts(catalog));
-  assert.ok(!accepts(catalog.replace(mapping, '')));
-  assert.ok(!accepts(catalog.replace('"fast"', '"primary"')));
-  assert.ok(!accepts(catalog.replace('SubAgent,', 'Mode,')));
-  assert.ok(!accepts(catalog.replace('"GeneralPurpose"', '"Explore"')));
-  assert.ok(!accepts(catalog.replace('SubagentVisibilityPolicy::restricted(["Claw"]);', '')));
 });
 
 test('tool-runtime search regex stays available without enabling HTML extractors', () => {
@@ -313,70 +288,17 @@ test('App Server TypeScript capability is owned by the protocol crate and indepe
   assert.equal(protocolTs?.exact, true);
 });
 
-test('Agent Runtime leaf capabilities have one managed feature and source contract', async () => {
-  const rule = capabilityContractDependencyRules.find(
-    (candidate) => candidate.packageName === 'openbitfun-agent-runtime',
-  );
-  assert.ok(rule, 'openbitfun-agent-runtime must be a managed capability target');
-  assert.deepEqual(Object.keys(rule.featureProfiles).sort(), [
-    'account-routing',
-    'agent-runtime',
-    'default',
-    'definition-contracts',
-    'native-hook-runtime',
-    'native-hook-settings',
-    'structured-output',
-  ]);
-  assert.equal(rule.consumers.size, 1);
-  assert.ok(rule.consumers.has('openbitfun-legacy-migration-adapters'));
-  assert.ok(
-    guardedEmptyInternalDefaultManifestPaths.includes(
-      'src/crates/execution/agent-runtime/Cargo.toml',
-    ),
-  );
-  assert.ok(requiredContentRules.some(
-    (sourceRule) => sourceRule.path === 'src/crates/execution/agent-runtime/src/lib.rs'
-      && sourceRule.reason.includes('leaf capability modules'),
-  ));
-  const publicApiRule = publicApiAllowlistRules.find(
-    (sourceRule) => sourceRule.path === 'src/crates/execution/agent-runtime/src/lib.rs',
-  );
-  assert.ok(publicApiRule, 'openbitfun-agent-runtime root must have a closed public module allowlist');
-  assert.deepEqual(
-    new Set(publicApiRule.allowedSymbols),
-    new Set(agentRuntimeRootPublicModules),
-  );
-  const flatRootRule = forbiddenContentRules.find(
-    (sourceRule) => sourceRule.path === 'src/crates/execution/agent-runtime/src/lib.rs'
-      && sourceRule.reason.includes('flat feature-owned module wrapper'),
-  );
-  assert.ok(flatRootRule, 'openbitfun-agent-runtime root must reject non-wrapper source lines');
-  const rootSource = await readFile(
-    new URL('../src/crates/execution/agent-runtime/src/lib.rs', import.meta.url),
-    'utf8',
-  );
-  assert.equal(flatRootRule.patterns[0].regex.test(rootSource), false);
-  const channelRule = requiredContentRules.find(
-    (sourceRule) => sourceRule.path === 'src/crates/execution/agent-runtime/src/lib.rs'
-      && sourceRule.reason.includes('leaf capability modules'),
-  ).patterns.find((pattern) => pattern.message.startsWith('channel_routing '));
-  assert.ok(channelRule, 'channel admission must have an exact pure owner gate');
-  assert.equal(channelRule.regex.test(rootSource), true);
-  assert.equal(channelRule.regex.test(rootSource.replace(
-    '#[cfg(all(not(feature = "agent-runtime"), feature = "account-routing"))]\npub mod channel_routing;',
-    '#[cfg(feature = "agent-runtime")]\npub mod channel_routing;',
-  )), false);
-  for (const mutation of [
-    '#[doc(hidden)] pub mod accidental_feature_free_api;',
-    'pub union AccidentalFeatureFreeApi { value: u64 }',
-    'const DOC: &str = "{";\npub mod accidental_feature_free_api;',
-  ]) {
-    assert.equal(
-      flatRootRule.patterns[0].regex.test(`${rootSource}\n${mutation}`),
-      true,
-      `Agent Runtime root must reject mutation: ${mutation}`,
-    );
-  }
+test('migration consumes the registry runtime and rejects a local engine or patch', () => {
+  const registry = 'registry+https://github.com/rust-lang/crates.io-index';
+  const resolved = ['obf-agent-core', 'obf-agent-runtime'].map((name) => ({ name, source: registry }));
+  const adapter = packageAt('openbitfun-legacy-migration-adapters',
+    'src/crates/services/legacy-migration-adapters/Cargo.toml', [
+      { name: 'obf-agent-runtime', source: registry, uses_default_features: false },
+    ]);
+  assert.deepEqual(checkPublishedAgentRuntime([adapter], resolved), []);
+  assert.match(checkPublishedAgentRuntime([{ ...adapter, dependencies: [] }], resolved)[0].message, /directly/);
+  assert.match(checkPublishedAgentRuntime([{ ...adapter, name: 'openbitfun-agent-runtime' }], resolved)[0].message, /published runtime/);
+  assert.match(checkPublishedAgentRuntime([adapter], [resolved[0], { ...resolved[1], source: null }])[0].message, /single crates.io package/);
 });
 
 test('Server canonical Agent Runtime ownership is protected by source boundary rules', async () => {
@@ -2261,7 +2183,7 @@ test('CLI entrypoint must not reach product-full through a Core owner feature', 
     features: {
       'agent-runtime': ['runtime-services', 'product-full'],
       'runtime-services': ['dep:openbitfun-runtime-services'],
-      'product-full': ['dep:openbitfun-agent-runtime'],
+      'product-full': ['dep:obf-agent-runtime'],
     },
   };
   const cli = packageAt('openbitfun-cli', 'src/apps/cli/Cargo.toml', [
@@ -2968,7 +2890,7 @@ test('cargo layer checker rejects reverse edges across dependency kinds', () => 
         target: 'cfg(windows)',
       }),
     ]),
-    packageAt('runtime', 'src/crates/execution/agent-runtime/Cargo.toml', [
+    packageAt('runtime', 'src/crates/execution/agent-stream/Cargo.toml', [
       pathDependency('src/crates/adapters/transport'),
       pathDependency('src/crates/services/services-core'),
     ]),
@@ -3640,13 +3562,13 @@ test('cargo layer checker allows documented downward and peer dependencies', () 
     ]),
     packageAt('assembly', 'src/crates/assembly/core/Cargo.toml', [
       pathDependency('src/crates/services/services-core'),
-      pathDependency('src/crates/execution/agent-runtime'),
+      pathDependency('src/crates/execution/agent-stream'),
     ]),
     packageAt('service', 'src/crates/services/services-core/Cargo.toml', [
-      pathDependency('src/crates/execution/agent-runtime'),
+      pathDependency('src/crates/execution/agent-stream'),
       pathDependency('src/crates/contracts/core-types'),
     ]),
-    packageAt('runtime', 'src/crates/execution/agent-runtime/Cargo.toml', [
+    packageAt('runtime', 'src/crates/execution/agent-stream/Cargo.toml', [
       pathDependency('src/crates/contracts/core-types'),
     ]),
     packageAt('contract', 'src/crates/contracts/core-types/Cargo.toml'),

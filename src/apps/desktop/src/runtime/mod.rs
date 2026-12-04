@@ -150,9 +150,6 @@ mod tests {
             .find(".rollback_session_to_turn(request)")
             .expect("rollback must delegate to the Agent Session transaction");
         assert!(remote_guard < runtime_revert);
-
-        let sdk_source = include_str!("../../../../crates/execution/agent-runtime/src/sdk.rs");
-        assert!(!sdk_source.contains("LocalWorkspaceSnapshot"));
     }
 
     #[test]

@@ -2,18 +2,17 @@
 
 Scope: this guide applies to `src/crates/execution/agent-stream`.
 
-`openbitfun-agent-stream` owns provider-neutral stream DTOs, tool-call accumulation,
-and replayable stream processing contracts. Provider wire parsing belongs in
-`src/crates/adapters/ai-adapters`, which converts provider chunks into these
-portable stream contracts.
+This crate exposes the published `obf_agent_runtime::host::stream` API to product callers.
+Maintain shared implementations in OpenBitFun-SDK. Product tests here exercise
+the compatibility exports against the version in the workspace lockfile.
 
 ## Guardrails
 
 - Do not depend on `openbitfun-core`, app crates, Tauri, concrete services,
   transport adapters, AI adapters, terminal, tool-runtime, or product-domain
   implementations.
-- Keep provider-specific SSE or response parsing in `openbitfun-ai-adapters`; this
-  crate only owns provider-neutral stream assembly and replay behavior.
+- Keep provider-specific SSE or response parsing in `openbitfun-ai-adapters`; the SDK
+  owns provider-neutral stream assembly and replay behavior.
 - Do not add session lifecycle, tool execution, prompt policy, or product
   orchestration behavior here.
 - Stream contract changes must preserve ordering, tool-call reconstruction,

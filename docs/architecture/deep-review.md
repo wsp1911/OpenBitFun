@@ -71,7 +71,7 @@ The implementation has four layers:
 
 - Frontend launch and UI orchestration (retired `src/web-ui`; see the status note above).
 - Platform adapter commands in `src/apps/desktop/src/api/agentic_api.rs`.
-- Provider-neutral policy, admission, queue, retry, diagnostics, and report transforms in `src/crates/execution/agent-runtime/src/deep_review`.
+- Provider-neutral policy, admission, queue, retry, diagnostics, and report transforms in [deep_review](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/deep_review).
 - Agent definitions, tool integration, event emission, diagnostics logging, and session-metadata IO in `src/crates/assembly/core/src/agentic`.
 
 The execution adapter is on the desktop runtime. A fleet client sends a PR launch to the parent chat's runtime only when it advertises `pull_request_review_launch_v1`. Older runtime versions, CLI hosts, and SSH workspace launches are reported as unavailable.
@@ -378,9 +378,9 @@ The generic `Task` tool is adapted for DeepReview across:
 - `src/crates/assembly/core/src/agentic/tools/implementations/agent_collaboration/mod.rs`
 - `src/crates/assembly/core/src/agentic/tools/implementations/agent_collaboration/deep_review.rs`
 - `src/crates/assembly/core/src/agentic/deep_review/task_adapter.rs`
-- `src/crates/execution/agent-runtime/src/deep_review/task_execution.rs`
-- `src/crates/execution/agent-runtime/src/deep_review/queue.rs`
-- `src/crates/execution/agent-runtime/src/deep_review/budget.rs`
+- [deep_review/task_execution.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/deep_review/task_execution.rs)
+- [deep_review/queue.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/deep_review/queue.rs)
+- [deep_review/budget.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/deep_review/budget.rs)
 
 DeepReview task execution uses the manifest and tool context to:
 
@@ -452,7 +452,7 @@ In DeepReview context, the tool requires the deep-review fields in addition to t
 - `reviewers`
 - `remediation_plan`
 
-Provider-neutral report transforms live in `src/crates/execution/agent-runtime/src/deep_review/report.rs`; `src/crates/assembly/core/src/agentic/deep_review/report.rs` bridges tool context, diagnostics logging, and session-metadata IO. Together they fill unambiguous historical packet metadata, add runtime diagnostics and reliability signals, and preserve read compatibility for historical incremental-cache data. Missing or invalid report summaries fail closed instead of defaulting to approval.
+Provider-neutral report transforms live in [deep_review/report.rs](https://docs.rs/crate/obf-agent-runtime/0.1.1/source/src/engine/deep_review/report.rs); `src/crates/assembly/core/src/agentic/deep_review/report.rs` bridges tool context, diagnostics logging, and session-metadata IO. Together they fill unambiguous historical packet metadata, add runtime diagnostics and reliability signals, and preserve read compatibility for historical incremental-cache data. Missing or invalid report summaries fail closed instead of defaulting to approval.
 
 Report enrichment is guarded by the tool context. Standard Code Review output should not receive DeepReview-only metadata unless the active tool context proves `agent_type == 'DeepReview'`.
 

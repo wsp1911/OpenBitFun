@@ -31,7 +31,6 @@ export function runManifestParserSelfTest({
   createFacadeLineChecker,
   escapeRegex,
   validateExplicitIntegrationTestTopology,
-  agentRuntimeIntegrationTestTargets,
 }) {
   const positiveCases = [
     'openbitfun-core = { path = "../core" }',
@@ -58,10 +57,14 @@ export function runManifestParserSelfTest({
     }
   }
 
+  const fixtureTargets = [
+    { name: 'agent_definition_contracts', path: 'tests/agent_definition_contracts.rs', requiredFeatures: ['agent-runtime'] },
+    { name: 'native_hook_execution_contracts', path: 'tests/native_hook_execution_contracts.rs', requiredFeatures: ['native-hook-runtime'] },
+  ];
   const explicitTestManifest = [
     '[package]',
     'autotests = false',
-    ...agentRuntimeIntegrationTestTargets.flatMap(({ name, path, requiredFeatures }) => [
+    ...fixtureTargets.flatMap(({ name, path, requiredFeatures }) => [
       '[[test]]',
       `name = "${name}"`,
       `path = "${path}"`,
@@ -72,7 +75,7 @@ export function runManifestParserSelfTest({
     '[lints]',
   ].join('\n');
   const explicitTestRoots = new Map(
-    agentRuntimeIntegrationTestTargets.map(({ path }) => [path, '']),
+    fixtureTargets.map(({ path }) => [path, '']),
   );
   explicitTestRoots.set(
     'tests/agent_definition_contracts.rs',
@@ -80,8 +83,8 @@ export function runManifestParserSelfTest({
   );
   const explicitTestFixture = {
     manifestText: explicitTestManifest,
-    expectedTargets: agentRuntimeIntegrationTestTargets,
-    topLevelRustFiles: agentRuntimeIntegrationTestTargets.map(({ path }) => path),
+    expectedTargets: fixtureTargets,
+    topLevelRustFiles: fixtureTargets.map(({ path }) => path),
     rootSources: explicitTestRoots,
     leafRustFiles: ['tests/agent_definition_contracts/prompt_contracts.rs'],
     leafSources: new Map([['tests/agent_definition_contracts/prompt_contracts.rs', '']]),
@@ -156,7 +159,7 @@ export function runManifestParserSelfTest({
   if (!orphanErrors.some((error) => error.includes('orphan_contracts.rs'))) {
     throw new Error('explicit integration-test topology must reject an orphan leaf test');
   }
-  const reviewedLeafTargets = agentRuntimeIntegrationTestTargets.map((target) => (
+  const reviewedLeafTargets = fixtureTargets.map((target) => (
     target.path === 'tests/agent_definition_contracts.rs'
       ? {
           ...target,
@@ -359,11 +362,11 @@ export function runManifestParserSelfTest({
   }
   const aliasedRuntimeDependency = parseManifestDependencies([
     '[dependencies]',
-    'runtime = { package = "openbitfun-agent-runtime", path = "../../execution/agent-runtime" }',
+    'runtime = { package = "obf-agent-runtime", version = "0.1" }',
   ])[0];
   if (
-    matchingForbiddenDependency(aliasedRuntimeDependency, ['openbitfun-agent-runtime']) !==
-    'openbitfun-agent-runtime'
+    matchingForbiddenDependency(aliasedRuntimeDependency, ['obf-agent-runtime']) !==
+    'obf-agent-runtime'
   ) {
     throw new Error('forbidden dependency checks must reject Cargo package aliases');
   }
@@ -872,28 +875,6 @@ export function runManifestParserSelfTest({
       throw new Error(`core TaskTool DeepReview boundary rule must forbid contract: ${contract}`);
     }
   }
-  const agentToolsFrameworkRule = requiredContentRules.find(
-    (rule) => rule.path === 'src/crates/execution/tool-contracts/src/framework.rs',
-  );
-  if (!agentToolsFrameworkRule) {
-    throw new Error('missing agent-tools framework boundary rule');
-  }
-  const agentToolsFrameworkContracts = [
-    'is_tool_path_allowed_by_resolved_roots',
-    'build_tool_path_policy_denial_message',
-    'resolve_tool_path_with_context',
-    'tool_path_is_effectively_absolute',
-    'build_tool_runtime_artifact_reference',
-    'build_tool_session_runtime_artifact_reference',
-  ];
-  const agentToolsFrameworkRuleText = agentToolsFrameworkRule.patterns
-    .map((pattern) => pattern.regex.source)
-    .join('\n');
-  for (const contract of agentToolsFrameworkContracts) {
-    if (!agentToolsFrameworkRuleText.includes(contract)) {
-      throw new Error(`agent-tools framework boundary rule must require contract: ${contract}`);
-    }
-  }
   const coreWorkspacePathRuleText = forbiddenRuleTextForPath(
     'src/crates/assembly/core/src/agentic/tools/workspace_paths.rs',
   );
@@ -1009,17 +990,6 @@ export function runManifestParserSelfTest({
   ]) {
     if (!coreGoalModeTypesRuleText.includes(contract)) {
       throw new Error(`core goal mode types boundary rule must forbid contract: ${contract}`);
-    }
-  }
-  const coreMessageRuleText = forbiddenRuleTextForPath(
-    'src/crates/execution/agent-runtime/src/message.rs',
-  );
-  if (!coreMessageRuleText) {
-    throw new Error('missing core message boundary rule');
-  }
-  for (const contract of ['CompressionContract', 'CompressionContractItem']) {
-    if (!coreMessageRuleText.includes(contract)) {
-      throw new Error(`core message boundary rule must forbid contract: ${contract}`);
     }
   }
   const coreWorkspaceRuleText = forbiddenRuleTextForPath(
@@ -1391,53 +1361,11 @@ export function runManifestParserSelfTest({
   if (!coreTypesProfile?.forbiddenNonOptionalDeps.includes('openbitfun-ai-adapters')) {
     throw new Error('core-types dependency profile must forbid ai-adapter dependencies');
   }
-  const coreTypesAiRuleText = forbiddenRuleTextForPath(
-    'src/crates/contracts/core-types/src/ai.rs',
-  );
-  for (const contract of ['resolve_request_url', 'chat\\/completions', 'v1\\/messages']) {
-    if (!coreTypesAiRuleText.includes(contract)) {
-      throw new Error(`core-types AI DTO boundary rule must forbid: ${contract}`);
-    }
-  }
   const runtimePortsProfile = dependencyProfileRules.find(
     (rule) => rule.crateName === 'runtime-ports',
   );
   if (!runtimePortsProfile?.forbiddenNonOptionalDeps.includes('openbitfun-services-core')) {
     throw new Error('runtime-ports dependency profile must forbid service implementations');
-  }
-  const pluginRuntimeContractRule = requiredContentRules.find(
-    (rule) => rule.path === 'src/crates/contracts/runtime-ports/src/plugin.rs',
-  );
-  if (!pluginRuntimeContractRule) {
-    throw new Error('plugin runtime contracts must have a module-local owner rule');
-  }
-  const pluginRuntimeContractRuleText = pluginRuntimeContractRule.patterns
-    .map((pattern) => pattern.regex.source)
-    .join('\n');
-  for (const contract of [
-    'PluginRuntimeClient',
-    'PluginRuntimeBinding',
-    'read_plugins',
-    'PluginQuarantineState',
-  ]) {
-    if (!pluginRuntimeContractRuleText.includes(contract)) {
-      throw new Error(`plugin runtime contract owner rule must require: ${contract}`);
-    }
-  }
-  const pluginRuntimeForbiddenRuleText = forbiddenRuleTextForPath(
-    'src/crates/contracts/runtime-ports/src/plugin.rs',
-  );
-  for (const forbiddenContract of [
-    'serde_json::Value',
-    'accepted',
-    'product-full',
-    'requires_permission',
-    'permission_prompt',
-    'PluginMaterializeCondition',
-  ]) {
-    if (!pluginRuntimeForbiddenRuleText.includes(forbiddenContract)) {
-      throw new Error(`plugin runtime boundary rule must forbid: ${forbiddenContract}`);
-    }
   }
   const pluginCapabilityPublicationRuleText = forbiddenRuleTextForPath(
     'src/crates/assembly/core/src/plugin_capability_publication.rs',
@@ -1455,12 +1383,6 @@ export function runManifestParserSelfTest({
       );
     }
   }
-  const pluginPublicApiRule = publicApiAllowlistRules.find(
-    (rule) => rule.path === 'src/crates/contracts/runtime-ports/src/plugin.rs',
-  );
-  const agentRuntimePublicApiRule = publicApiAllowlistRules.find(
-    (rule) => rule.path === 'src/crates/execution/agent-runtime/src/lib.rs',
-  );
   const pluginRootReexportRule = publicApiAllowlistRules.find(
     (rule) => rule.path === 'src/crates/contracts/runtime-ports/src/lib.rs',
   );
@@ -1559,20 +1481,6 @@ export function runManifestParserSelfTest({
   ) {
     throw new Error('public API parser must collect top-level items and re-exports without impl methods');
   }
-  const parsedAgentRuntimeModules = collectTopLevelRustPublicSymbols(`
-    #[cfg(feature = "agent-runtime")]
-    pub mod agents;
-    pub mod accidental_feature_free_api;
-  `);
-  if (!agentRuntimePublicApiRule?.allowedSymbols?.includes('agents')) {
-    throw new Error('Agent Runtime public API allowlist must include reviewed owner modules');
-  }
-  if (
-    !parsedAgentRuntimeModules.includes('accidental_feature_free_api') ||
-    agentRuntimePublicApiRule.allowedSymbols.includes('accidental_feature_free_api')
-  ) {
-    throw new Error('Agent Runtime public API allowlist must reject an unreviewed feature-free module');
-  }
   const parsedExternalSubagentIds = collectTopLevelRustPublicSymbols(`
     external_subagent_id!(ExternalSubagentLocalId, "local");
     external_subagent_id!(
@@ -1584,28 +1492,25 @@ export function runManifestParserSelfTest({
   if (parsedExternalSubagentIds.join(',') !== 'ExternalSubagentLocalId,ExternalSubagentBehaviorVersion,SecretText') {
     throw new Error('public API parser must collect external subagent id macro exports');
   }
-  const pluginPublicApiSymbols = (pluginPublicApiRule?.allowedSymbolEntries || []).map(
-    (entry) => entry.symbol,
-  );
   const pluginRootReexportSymbols = (pluginRootReexportRule?.allowedPluginReexportEntries || []).map(
     (entry) => entry.symbol,
   );
-  if (!pluginPublicApiSymbols.includes('PluginDispatchEnvelope')) {
+  if (!pluginRootReexportSymbols.includes('PluginDispatchEnvelope')) {
     throw new Error('plugin runtime public API allowlist must include dispatch envelope');
   }
-  if (!pluginPublicApiSymbols.includes('PluginPermissionGate')) {
+  if (!pluginRootReexportSymbols.includes('PluginPermissionGate')) {
     throw new Error('plugin runtime public API allowlist must include permission gate');
   }
-  if (pluginPublicApiSymbols.some((symbol) => symbol.startsWith('PluginRecoveryAction'))) {
+  if (pluginRootReexportSymbols.some((symbol) => symbol.startsWith('PluginRecoveryAction'))) {
     throw new Error('plugin runtime P0-B public API allowlist must not include recovery action API');
   }
-  if (!pluginPublicApiSymbols.includes('PluginRuntimeReadRequest')) {
+  if (!pluginRootReexportSymbols.includes('PluginRuntimeReadRequest')) {
     throw new Error('plugin runtime public API allowlist must include read request');
   }
-  if (!pluginPublicApiSymbols.includes('PluginStatusSnapshot')) {
+  if (!pluginRootReexportSymbols.includes('PluginStatusSnapshot')) {
     throw new Error('plugin runtime public API allowlist must include plugin status snapshot');
   }
-  for (const entry of pluginPublicApiRule.allowedSymbolEntries) {
+  for (const entry of pluginRootReexportRule.allowedPluginReexportEntries) {
     for (const field of ['owner', 'consumer', 'verification', 'p0', 'contractSlice', 'rationale', 'exit']) {
       if (!entry[field]) {
         throw new Error(`plugin runtime public API entry must declare ${field}: ${entry.symbol}`);
@@ -1617,12 +1522,6 @@ export function runManifestParserSelfTest({
     if (typeof entry.wireImpact !== 'boolean') {
       throw new Error(`plugin runtime public API entry must declare wireImpact: ${entry.symbol}`);
     }
-  }
-  if (!pluginRootReexportSymbols.includes('PluginDispatchEnvelope')) {
-    throw new Error('runtime-ports root re-export allowlist must include dispatch envelope');
-  }
-  if (pluginRootReexportSymbols.length !== pluginPublicApiSymbols.length) {
-    throw new Error('plugin root re-export allowlist must match plugin module public budget');
   }
   if (!opencodeAdapterPublicApiRule) {
     throw new Error('OpenCode adapter must have a public API budget rule');
@@ -2153,33 +2052,6 @@ export function runManifestParserSelfTest({
   if (!hasPluginRuntimeAdapterMethodBudgetRule) {
     throw new Error('plugin-runtime-client adapter method budget forbidden rule is missing');
   }
-  const agentRuntimeRule = lightweightBoundaryRules.find(
-    (rule) => rule.crateName === 'agent-runtime',
-  );
-  if (!agentRuntimeRule?.forbiddenDeps.includes('openbitfun-core')) {
-    throw new Error('agent-runtime lightweight boundary must forbid openbitfun-core');
-  }
-  if (!agentRuntimeRule?.forbiddenDeps.includes('openbitfun-services-integrations')) {
-    throw new Error('agent-runtime lightweight boundary must forbid concrete service integrations');
-  }
-  if (!agentRuntimeRule?.forbiddenDeps.includes('openbitfun-product-capabilities')) {
-    throw new Error('agent-runtime lightweight boundary must forbid product assembly facts');
-  }
-  if (!agentRuntimeRule?.forbiddenDeps.includes('tool-runtime')) {
-    throw new Error('agent-runtime lightweight boundary must forbid concrete tool runtime');
-  }
-  const agentRuntimeProfile = dependencyProfileRules.find(
-    (rule) => rule.crateName === 'agent-runtime',
-  );
-  if (!agentRuntimeProfile?.forbiddenNonOptionalDeps.includes('tauri')) {
-    throw new Error('agent-runtime dependency profile must forbid product surface dependencies');
-  }
-  if (!agentRuntimeProfile?.forbiddenNonOptionalDeps.includes('openbitfun-product-capabilities')) {
-    throw new Error('agent-runtime dependency profile must forbid product assembly facts');
-  }
-  if (!agentRuntimeProfile?.forbiddenNonOptionalDeps.includes('tool-runtime')) {
-    throw new Error('agent-runtime dependency profile must forbid concrete tool runtime');
-  }
   if (!noCoreDependencyCrates.includes('sdk-host')) {
     throw new Error('SDK Host protocol crate must be covered by the no-core dependency guard');
   }
@@ -2560,91 +2432,6 @@ export function runManifestParserSelfTest({
 
   const requiredContentContracts = [
     {
-      path: 'src/crates/contracts/runtime-ports/src/agent_api.rs',
-      contracts: [
-        'AgentDialogTurnRequest',
-        'AgentDialogPrependedReminder',
-        'AgentDialogTurnPort',
-        'AgentBackgroundResultRequest',
-        'AgentThreadGoalDeliveryKind',
-        'AgentThreadGoalDeliveryRequest',
-        'AgentLifecycleDeliveryPort',
-        'agent_dialog_turn_request_serializes_lifecycle_contract',
-        'agent_background_result_request_serializes_lifecycle_contract',
-        'agent_thread_goal_delivery_request_serializes_lifecycle_contract',
-        'AgentTurnCancellationPort',
-        'requester_session_id',
-        'AgentSessionListRequest',
-        'AgentSessionSummary',
-        'AgentSessionDeleteRequest',
-        'AgentSessionWorkspaceRequest',
-        'AgentSessionManagementPort',
-        'agent_session_management_contracts_serialize_stable_shape',
-        'RemoteControlStatePort',
-        'RuntimeEventSink',
-        'AgentSessionCreateResult',
-        'session_name',
-        'RemoteWorkspaceFacts',
-        'RemoteWorkspaceRuntimeHost',
-        'RemoteWorkspacePort',
-        'RemoteWorkspaceFileRuntimeHost',
-        'RemoteProjectionPort',
-        'RemoteInitialSyncRuntimeHost',
-        'remote_workspace_contracts_preserve_workspace_and_session_facts',
-        'remote_projection_contract_preserves_file_chunk_identity',
-        'remote_image',
-        'DialogTriggerSource',
-        'dialog_trigger_source_reuses_agent_submission_source_contract',
-        'DialogQueuePriority',
-        'DialogSubmissionPolicy',
-        'dialog_submission_policy_preserves_current_surface_queue_defaults',
-        'DialogSubmitOutcome',
-        'dialog_submit_outcome_preserves_started_and_queued_fields',
-        'DialogSessionStateFact',
-        'DialogSubmitQueueFacts',
-        'DialogSubmitQueueAction',
-        'resolve_dialog_submit_queue_action',
-        'dialog_submit_queue_action_preserves_current_scheduler_routing_policy',
-        'should_suppress_agent_session_cancelled_reply',
-        'DialogTurnOutcomeKind',
-        'should_skip_agent_session_reply',
-        'agent_session_reply_decisions_preserve_cancel_suppression_boundary',
-        'AgentSessionReplyRoute',
-        'agent_session_reply_route_keeps_requester_fields',
-        'DialogSteerOutcome',
-        'dialog_steer_outcome_preserves_buffered_fields',
-        'RoundInjectionKind',
-        'RoundInjectionTarget',
-        'RoundInjection',
-        'DialogRoundInjectionSource',
-        'round_injection_contract_keeps_kind_and_target_identity',
-        'round_injection_source_contract_drains_portable_injections',
-        'ThreadGoalStatus',
-        'ThreadGoal',
-        'SetThreadGoalResult',
-        'ThreadGoalContinuationPlan',
-        'ThreadGoalToolResponse',
-        'thread_goal_active_status_includes_budget_limited',
-        'thread_goal_tool_response_serializes_optional_fields',
-        'CompressionContract',
-        'CompressionContractItem',
-        'compression_contract_renders_model_visible_fields',
-        'RelatedPath',
-        'related_path_serializes_as_request_context_fact',
-        'WorkspaceFileSystem',
-        'WorkspaceShell',
-        'WorkspaceServices',
-        'WorkspaceCommandOptions',
-        'WorkspaceCommandResult',
-        'WorkspaceDirEntry',
-        'workspace_services_contract_is_runtime_port_owned',
-        'DelegationPolicy',
-        'SubagentContextMode',
-        'delegation_policy_child_blocks_recursive_spawn_without_losing_depth',
-        'subagent_context_mode_preserves_fork_wire_value',
-      ],
-    },
-    {
       path: 'src/crates/execution/runtime-services/src/lib.rs',
       contracts: [
         'RuntimeServices',
@@ -2655,17 +2442,6 @@ export function runManifestParserSelfTest({
         'RuntimeServicesRegistry',
         'RuntimeServicesError',
         'obf_agent_runtime::host::services',
-      ],
-    },
-    {
-      path: 'src/crates/execution/runtime-services/src/backend_events.rs',
-      contracts: [
-        'BackendEvent',
-        'BackendEventSystem',
-        'event_name',
-        'emit',
-        'get_global_event_system',
-        'backend_event_names_remain_stable',
       ],
     },
     {
@@ -2690,235 +2466,6 @@ export function runManifestParserSelfTest({
         'builder_rejects_port_registered_under_the_wrong_capability',
         'registered_remote_ports_expose_owner_contract_methods',
         'marker_ports_register_optional_service_availability_without_core_dependency',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/runtime.rs',
-      contracts: [
-        'AgentRuntime',
-        'AgentRuntimeBuilder',
-        'AgentSubmissionPort',
-        'AgentDialogTurnPort',
-        'with_dialog_turn_port',
-        'submit_dialog_turn',
-        'AgentLifecycleDeliveryPort',
-        'with_lifecycle_delivery_port',
-        'deliver_background_result',
-        'deliver_thread_goal',
-        'AgentTurnCancellationPort',
-        'AgentSessionManagementPort',
-        'with_session_management_port',
-        'MissingSessionManagementPort',
-        'list_sessions',
-        'delete_session',
-        'resolve_session_workspace_binding',
-        'session_management_delegates_to_registered_port',
-        'RuntimeServices',
-        'RuntimeEventEnvelope',
-        'AgentEventStream',
-        'with_event_stream',
-        'SessionSelector',
-        'AgentRunRequest',
-        'AgentRunHandle',
-        'run',
-        'publish_event',
-        'publish_event_uses_runtime_services_event_sink',
-        'run_handle_exposes_configured_agent_event_stream',
-        'port_errors_remain_typed',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/sdk.rs',
-      contracts: [
-        'AGENT_RUNTIME_SDK_API_VERSION',
-        '#[non_exhaustive]',
-        'AgentRuntimeSdkStability',
-        'AgentRuntimeSdkCompatibility',
-        'impl AgentRuntimeSdkCompatibility',
-        'openbitfun_agent_tools',
-        'openbitfun_runtime_services',
-        'PortResult',
-        'RuntimeServicePort',
-        'FileSystemPort',
-        'RemoteWorkspacePort',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/Cargo.toml',
-      contracts: ['[features]', 'default = []'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/session_state.rs',
-      contracts: [
-        'SessionState',
-        'ProcessingPhase',
-        'dialog_state_fact',
-        'session_state_label_for_state',
-        'processing_state_serialization_stays_compatible',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/session.rs',
-      contracts: [
-        'Session',
-        'SessionConfig',
-        'SessionSummary',
-        'SessionKind',
-        'PersistedSessionStateFile',
-        'sanitize_persisted_session_state',
-        'persisted_session_state_file_shape_stays_compatible',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/dialog_turn.rs',
-      contracts: ['new_turn_id', 'TurnStats'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/side_question.rs',
-      contracts: [
-        'SideQuestionRuntime',
-        'ActiveBtwTurn',
-        'register_btw_turn',
-        'registering_same_request_cancels_previous_token',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_session_contracts/sdk_smoke.rs',
-      contracts: [
-        'sdk_facade_exposes_versioned_preview_compatibility_contract',
-        'sdk_facade_runs_with_fake_provider_and_local_event_stream',
-        'sdk_facade_accepts_fake_services_tools_and_hooks_without_core',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/examples/sdk_minimal.rs',
-      contracts: [
-        'openbitfun_agent_runtime::sdk',
-        'AgentRuntimeSdkCompatibility::current',
-        'impl AgentSubmissionPort for ExampleAgentProvider',
-        'AgentRuntimeBuilder::new',
-        'AgentRunRequest::new',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/agents.rs',
-      contracts: [
-        'SubagentQueryContext',
-        'SubagentListScope',
-        'SubagentVisibilityPolicy',
-        'resolve_subagent_default_enabled',
-        'resolve_subagent_availability',
-        'SubagentOverrideLayers',
-        'SubagentStateReason',
-        'STANDARD_HARNESS_CONFIG_ID',
-        'resolve_mode_config_profile_id',
-        'mode_config_profile_member_mode_ids',
-        'mode_presentation_rank',
-        'standard_harness_user_context_policy',
-        'SubAgentSource',
-        'subagent_source_kind',
-        'subagent_source_presentation_rank',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_definition_contracts/agent_registry_contracts.rs',
-      contracts: [
-        'visibility_policy_supports_public_restricted_hidden_and_denied_parents',
-        'availability_preserves_builtin_project_and_user_override_layering',
-        'default_enabled_uses_visibility_only_for_builtin_subagents',
-        'shared_coding_modes_resolve_to_the_same_config_profile',
-        'subagent_source_contract_preserves_runtime_kind_and_presentation_order',
-        'mode_presentation_and_shared_context_policy_match_existing_mode_contract',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/custom_agent.rs',
-      contracts: [
-        'CustomAgentKind',
-        'CustomAgentDiscoveryRoots',
-        'CustomAgentLoadReport',
-        'CustomAgentDefinition',
-        'CustomAgentDefinitionError',
-        'DEFAULT_CUSTOM_MODE_TOOLS',
-        'DEFAULT_CUSTOM_SUBAGENT_TOOLS',
-        'custom_agent_read_markdown_file',
-        'custom_agent_save_markdown_file',
-        'custom_agent_possible_dirs',
-        'load_custom_agent_definitions',
-        'CustomAgentValidationContext',
-        'CustomAgentValidationReport',
-        'CustomAgentModelFallback',
-        'validate_custom_agent_definition',
-        'custom_agent_review_writable_tools',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/custom_subagent.rs',
-      contracts: [
-        'pub type CustomSubagentKind = CustomAgentLevel',
-        'pub type CustomSubagentDefinition = CustomAgentDefinition',
-        'pub type CustomSubagentDiscoveryRoots = CustomAgentDiscoveryRoots',
-        'load_custom_subagent_definitions',
-        'custom_agent_read_markdown_file',
-        'custom_agent_save_markdown_file',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_definition_contracts/custom_subagent_discovery_contracts.rs',
-      contracts: [
-        'custom_subagent_discovery_preserves_openbitfun_priority_and_ignores_foreign_agent_dirs',
-        'custom_subagent_discovery_reports_parse_errors_without_dropping_valid_files',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_definition_contracts/custom_subagent_contracts.rs',
-      contracts: [
-        'custom_subagent_defaults_match_existing_front_matter_contract',
-        'custom_subagent_tool_front_matter_keeps_existing_comma_format',
-        'custom_subagent_default_fields_are_omitted_when_saved',
-        'custom_subagent_definition_from_front_matter_preserves_schema_and_defaults',
-        'custom_subagent_definition_reports_legacy_missing_field_errors',
-        'custom_subagent_markdown_io_writes_canonical_front_matter',
-        'custom_subagent_markdown_parse_errors_match_legacy_prefixes',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/native_hooks/kind.rs',
-      contracts: ['RuntimeHookKind', 'SuccessfulToolPostCall'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/native_hooks/registry.rs',
-      contracts: [
-        'RuntimeHookErrorPolicy',
-        'RuntimeHookPlan',
-        'RuntimeHookRegistry',
-        'EmptyHookId',
-        'InvalidTimeoutMillis',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_interaction_contracts/post_call_hook_contracts.rs',
-      contracts: [
-        'successful_tool_call_uses_stable_builtin_registration_id',
-        'runtime_hook_registry_preserves_source_order_timeout_and_error_policy',
-        'runtime_hook_registry_rejects_duplicate_ids',
-        'runtime_hook_registry_rejects_unstable_ids_and_zero_timeouts',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_interaction_contracts/post_call_hook_execution_contracts.rs',
-      contracts: ['successful_tool_post_call_executor_runs_deep_review_measurement_route'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/user_questions.rs',
-      contracts: [
-        'AskUserQuestionInput',
-        'UserInputResponse',
-        'UserInputManager',
-        'get_user_input_manager',
-        'validate_ask_user_question_input',
-        'user_input_manager_delivers_answer_and_clears_channel',
-        'user_input_manager_cancel_closes_receiver',
       ],
     },
     {
@@ -3046,261 +2593,12 @@ export function runManifestParserSelfTest({
       ],
     },
     {
-      path: 'src/crates/execution/agent-runtime/src/checkpoint.rs',
-      contracts: [
-        'LightCheckpoint',
-        'LightCheckpointWorkspaceFacts',
-        'GitStatusCheckpointFacts',
-        'build_light_checkpoint',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/scheduler.rs',
-      contracts: [
-        'DEFAULT_MAX_DIALOG_QUEUE_DEPTH',
-        'ActiveDialogTurn',
-        'ActiveDialogTurnStore',
-        'AgentSessionReplyAction',
-        'AgentSessionReplyPlan',
-        'BackgroundDeliveryFacts',
-        'BackgroundDeliveryAction',
-        'BackgroundInjectionKind',
-        'DialogReplySuppressionSet',
-        'DialogSteeringAction',
-        'DialogTurnQueue',
-        'SessionAbortFlags',
-        'resolve_agent_session_reply_action',
-        'resolve_background_delivery_action',
-        'resolve_background_delivery_injection',
-        'resolve_dialog_steering_action',
-        'follow_up_submission_policy',
-        'SubmitAgentSessionFollowUp',
-        'InjectIntoRunningTurn',
-        'SessionRoundInjectionBuffer',
-        'TurnOutcome',
-        'TurnOutcomeQueueAction',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_session_contracts/scheduler_contracts.rs',
-      contracts: [
-        'background_delivery_injects_when_session_is_processing',
-        'background_delivery_starts_agent_session_follow_up_when_session_is_not_processing',
-        'background_delivery_follow_up_uses_agent_session_source_semantics',
-        'background_delivery_injection_does_not_expose_follow_up_policy',
-        'background_delivery_injection_builds_thread_goal_current_turn_message',
-        'background_delivery_injection_builds_background_result_with_display_fallback',
-        'dialog_turn_queue_preserves_priority_order_and_fifo_within_priority',
-        'dialog_turn_queue_rejects_overflow_and_preserves_current_error_shape',
-        'dialog_turn_queue_clear_and_requeue_front_preserve_scheduler_recovery_contract',
-        'dialog_turn_queue_requeued_turn_keeps_original_priority_for_later_ordering',
-        'active_dialog_turn_owns_agent_session_reply_suppression_facts',
-        'active_dialog_turn_store_owns_suppression_key_resolution_and_removal',
-        'reply_suppression_set_marks_takes_and_clears_turn_keys',
-        'session_abort_flags_are_session_scoped',
-        'agent_session_reply_action_forwards_completed_outcome_with_legacy_reminder_text',
-        'agent_session_reply_action_suppresses_cancelled_auto_reply_when_requested',
-        'agent_session_reply_action_ignores_non_agent_session_turns',
-        'dialog_steering_action_buffers_exact_running_turn_with_display_fallback',
-        'dialog_steering_action_rejects_when_target_turn_is_not_running',
-        'round_injection_buffer_drains_only_messages_for_the_active_turn',
-        'turn_outcome_status_reply_and_queue_policy_are_portable',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/thread_goal.rs',
-      contracts: [
-        'ThreadGoalRuntime',
-        'SetThreadGoalRequest',
-        'build_set_thread_goal_result',
-        'continuation_after_turn',
-        'ThreadGoalContinuationOutcome',
-        'goal_tool_response',
-        'should_skip_goal_for_turn',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_long_horizon_contracts/thread_goal_contracts.rs',
-      contracts: [
-        'set_thread_goal_creates_new_active_goal_with_trimmed_objective',
-        'continuation_outcome_increments_active_goal_and_builds_plan',
-        'continuation_outcome_marks_active_goal_blocked_at_limit',
-        'continuation_outcome_reports_budget_limit_once_when_tokens_cross_budget',
-        'prompt_and_tool_response_contracts_match_thread_goal_wire_shape',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/prompt.rs',
-      contracts: [
-        'UserContextSection',
-        'UserContextPolicy',
-        'ToolListingSections',
-        'PrependedPromptReminders',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/prompt_cache.rs',
-      contracts: [
-        'PROMPT_CACHE_SCHEMA_VERSION',
-        'PromptCachePolicy',
-        'prompt_cache_scope_key',
-        'SessionPromptCacheStore',
-        'PromptCacheLookup',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/skill_agent_snapshot.rs',
-      contracts: [
-        'SkillSnapshotEntry',
-        'AgentSnapshotEntry',
-        'TurnSkillAgentSnapshot',
-        'SkillAgentDiff',
-        'diff_skill_agent_snapshot',
-        'build_skill_agent_tool_listing_sections_from_snapshot',
-        'TurnSkillAgentSnapshotStore',
-        'skill_agent_diff_renders_changed_added_and_removed_entries',
-        'latest_snapshot_at_or_before_returns_nearest_sparse_snapshot',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/review_read_receipt.rs',
-      contracts: [
-        'FileRevision',
-        'ReviewReadCoverage',
-        'ReviewReadReceiptStore',
-        'review_read_receipt_store_scopes_entries_by_session',
-        'review_read_receipt_covers_only_previously_returned_lines',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/evidence_ledger.rs',
-      contracts: [
-        'EvidenceLedgerTargetKind',
-        'EvidenceLedgerEventStatus',
-        'EvidenceLedgerEvent',
-        'EvidenceLedgerSummary',
-        'SessionEvidenceLedger',
-        'impl From<EvidenceLedgerSummary> for CompressionContract',
-        'impl From<LightCheckpoint> for EvidenceLedgerCheckpoint',
-        'ledger_reads_events_scoped_by_session_and_turn',
-        'checkpoint_from_light_checkpoint_preserves_recovery_boundary_metadata',
-        'summary_projects_into_compression_contract',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/turn_cancellation.rs',
-      contracts: [
-        'DialogTurnCancellationTokenStore',
-        'get_or_insert_new',
-        'is_cancelled',
-        'turn_cancellation_store_reuses_existing_token',
-        'turn_cancellation_store_cancels_registered_token',
-      ],
-    },
-    {
       path: 'src/crates/assembly/core/src/agentic/execution/round_executor.rs',
       contracts: ['DialogTurnCancellationTokenStore', 'get_or_insert_new', 'is_cancelled'],
     },
     {
-      path: 'src/crates/execution/agent-runtime/tests/agent_definition_contracts/prompt_cache_contracts.rs',
-      contracts: [
-        'prompt_cache_policy_keeps_existing_default_persistence_ttl',
-        'prompt_cache_lookup_preserves_identity_and_expiry_semantics',
-        'prompt_cache_scope_key_preserves_legacy_mode_switch_shape',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_definition_contracts/prompt_contracts.rs',
-      contracts: [
-        'user_context_policy_preserves_order_and_deduplicates_sections',
-        'tool_listing_sections_render_only_present_sections',
-        'prepended_prompt_reminders_keep_runtime_injection_order',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/events.rs',
-      contracts: ['FinishReason', 'session_state_label', 'turn_outcome_kind'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_session_contracts/events_contracts.rs',
-      contracts: [
-        'finish_reason_display_preserves_wire_labels',
-        'session_state_labels_match_existing_event_wire_values',
-        'turn_outcome_kind_matches_existing_reply_policy_contract',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/event_queue.rs',
-      contracts: ['EventQueue', 'impl StreamEventSink for EventQueue', 'clear_session'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/session_state_manager.rs',
-      contracts: [
-        'pub struct SessionStateManager',
-        'DashMap<String, SessionState>',
-        'EventQueue',
-        'AgenticEvent::SessionStateChanged',
-        'session_state_label_for_state',
-        'can_start_new_turn',
-        'session_state_manager_emits_compatible_state_change_events',
-        'session_state_manager_keeps_turn_start_guard_semantics',
-      ],
-    },
-    {
       path: 'src/crates/assembly/core/src/agentic/coordination/state_manager.rs',
       contracts: ['pub use obf_agent_runtime::host::session_state_manager::SessionStateManager'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/event_router.rs',
-      contracts: ['EventSubscriber', 'EventRouter', 'route_batch'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/prompt_markup.rs',
-      contracts: [
-        'PromptEnvelope',
-        'render_user_query',
-        'strip_prompt_markup',
-        'strips_current_and_legacy_system_reminder_suffix',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/remote_file_delivery.rs',
-      contracts: [
-        'TOOL_CONTEXT_REMOTE_FILE_DELIVERY_KEY',
-        'remote_file_delivery_reminder',
-        'user_workspace_relative_file_link',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/scheduled_job.rs',
-      contracts: [
-        'ScheduledJobRuntimeState',
-        'ScheduledJobRunStatus',
-        'DEFAULT_SCHEDULED_JOB_RETRY_DELAY_MS',
-        'mark_manual_trigger',
-        'apply_due_scheduled_trigger',
-        'mark_enqueued',
-        'mark_enqueue_failed',
-        'recover_interrupted_turn_after_restart',
-        'pending_is_due',
-        'next_wakeup_at_ms',
-        'clear_pending_trigger',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/tests/agent_session_contracts/scheduled_job_contracts.rs',
-      contracts: [
-        'manual_trigger_coalesces_existing_pending_run',
-        'due_scheduled_trigger_coalesces_when_active_or_pending',
-        'pending_wakeup_prefers_retry_time_when_present',
-        'disabled_and_config_clear_remove_pending_retry_without_touching_history',
-        'enqueue_success_sets_active_turn_and_disables_one_shot_next_run',
-        'enqueue_failure_consumes_trigger_and_preserves_missing_session_disable_semantics',
-        'failed_trigger_waits_for_the_next_schedule_instead_of_retrying',
-        'failed_one_shot_trigger_stops_until_an_explicit_manual_run',
-        'restart_recovery_marks_active_turn_error',
-        'serde_shape_preserves_legacy_cron_state_wire_contract',
-      ],
     },
     {
       path: 'src/crates/assembly/core/src/service/cron/types.rs',
@@ -3574,96 +2872,6 @@ export function runManifestParserSelfTest({
       contracts: ['send_request_with_id', '\\.flush\\(\\)\\s*\\.await'],
     },
     {
-      path: 'src/crates/execution/tool-contracts/src/framework.rs',
-      contracts: [
-        'GET_TOOL_SPEC_TOOL_NAME',
-        'ToolExposure',
-        'ToolManifestPolicyTool',
-        'resolve_tool_manifest_policy',
-        'default_exposure',
-        'build_tool_manifest_policy_tools',
-        'PromptVisibleToolManifestItem',
-        'build_prompt_visible_tool_manifest_definitions',
-        'ContextualToolManifestItem',
-        'ToolCatalogSnapshotProvider',
-        'GetToolSpecCatalogProvider',
-        'ContextualVisibleTools',
-        'ContextualToolManifest',
-        'resolve_contextual_visible_tools',
-        'resolve_contextual_tool_manifest',
-        'resolve_contextual_visible_tools_from_provider',
-        'resolve_contextual_tool_manifest_from_provider',
-        'build_get_tool_spec_catalog_description_from_provider',
-        'resolve_get_tool_spec_detail_from_provider',
-        'build_get_tool_spec_description',
-        'GetToolSpecDeferredToolSummary',
-        'GetToolSpecDetail',
-        'summarize_get_tool_spec_deferred_tools',
-        'resolve_get_tool_spec_detail',
-        'build_get_tool_spec_catalog_description',
-        'get_tool_spec_input_schema',
-        'get_tool_spec_short_description',
-        'render_get_tool_spec_tool_use_message',
-        'get_tool_spec_is_readonly',
-        'get_tool_spec_is_concurrency_safe',
-        'validate_get_tool_spec_input',
-        'build_get_tool_spec_assistant_detail',
-        'build_get_tool_spec_duplicate_load_result',
-        'build_get_tool_spec_detail_result',
-        'GetToolSpecExecutionPlan',
-        'GetToolSpecExecutionError',
-        'resolve_get_tool_spec_execution_plan',
-        'resolve_get_tool_spec_execution_result_from_provider',
-        'GetToolSpecRuntime',
-        'call_results',
-        'GetToolSpecLoadObservation',
-        'collect_loaded_deferred_tool_specs',
-        'DeferredToolUsageError',
-        'ToolExecutionAccessError',
-        'validate_tool_allowed_by_list',
-        'validate_deferred_tool_usage',
-        'sort_tool_manifest_definitions',
-        'is_tool_deferred',
-        'get_deferred_tool_names',
-      ],
-    },
-    {
-      path: 'src/crates/execution/tool-contracts/src/file_guidance.rs',
-      contracts: [
-        'FILE_TOOL_GUIDANCE_PREFIX',
-        'file_tool_guidance_message',
-        'is_file_tool_guidance_message',
-      ],
-    },
-    {
-      path: 'src/crates/execution/tool-contracts/src/tool_result_storage.rs',
-      contracts: [
-        'ToolResultStoragePolicy',
-        'PersistedToolOutput',
-        'ToolResultPersistenceCandidate',
-        'select_tool_result_indices_for_persistence',
-        'sanitize_tool_result_file_component',
-        'generate_tool_result_preview',
-        'count_tool_result_lines',
-        'tool_result_is_persisted_output',
-        'build_persisted_tool_output_message',
-      ],
-    },
-    {
-      path: 'src/crates/execution/tool-contracts/src/tool_execution_presentation.rs',
-      contracts: [
-        'TOOL_ERROR_ARGUMENTS_PREVIEW_BYTES',
-        'USER_STEERING_INTERRUPTED_MESSAGE',
-        'ToolExecutionErrorPresentation',
-        'render_tool_result_for_assistant',
-        'truncate_tool_arguments_preview',
-        'truncate_raw_tool_arguments_preview',
-        'build_tool_execution_error_presentation',
-        'build_user_steering_interrupted_presentation',
-        'build_invalid_tool_call_error_message',
-      ],
-    },
-    {
       path: 'src/crates/assembly/core/src/agentic/coordination/coordinator.rs',
       contracts: [
         'AgentSubmissionPort',
@@ -3724,10 +2932,6 @@ export function runManifestParserSelfTest({
         'ThreadGoalToolResponse',
         'THREAD_GOAL_METADATA_KEY',
       ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/message.rs',
-      contracts: ['openbitfun_runtime_ports', 'CompressionContract', 'CompressionContractItem'],
     },
     {
       path: 'src/crates/assembly/core/src/service/workspace/manager.rs',
@@ -4042,83 +3246,6 @@ export function runManifestParserSelfTest({
       ],
     },
     {
-      path: 'src/crates/execution/tool-contracts/src/framework.rs',
-      contracts: [
-        'ToolContextFacts',
-        'PortableToolContextProvider',
-        'ToolWorkspaceKind',
-        'StaticToolProvider',
-        'StaticToolProviderGroup',
-        'StaticToolProviderPlan',
-        'StaticToolProviderFactory',
-        'StaticToolMaterializationError',
-        'materialize_static_tool_provider_groups',
-        'ToolRuntimeAssembly',
-        'materialized_tool_snapshot',
-        'create_registry_from_static_provider_plans',
-        'create_registry_from_static_provider_entries',
-        'ToolCatalogRuntime',
-        'ToolDecoratorRef',
-        'SnapshotToolWrapper',
-        'SnapshotToolDecorator',
-        'create_registry_from_static_providers',
-        'install_static_provider',
-        'resolve_readonly_enabled_tools',
-        'build_get_tool_spec_duplicate_load_result',
-        'build_get_tool_spec_detail_result',
-        'miniapp_headless_agent_tool_restrictions',
-        'tool_restrictions_for_delegation_policy',
-        'denied_tool_messages',
-        'resolve_get_tool_spec_execution_plan',
-        'resolve_get_tool_spec_execution_result_from_provider',
-        'GetToolSpecRuntime',
-        'call_results',
-      ],
-    },
-    {
-      path: 'src/crates/execution/tool-contracts/src/tool_snapshot.rs',
-      contracts: [
-        'MaterializedToolSnapshot',
-        'ToolProviderIdentity',
-        'ToolEffectFacts',
-        'ToolEffectFactsSource',
-        'ToolEffectFilter',
-        'ToolCallSnapshotGuard',
-        'ToolSnapshotCallError',
-        'materialize_tool_snapshot',
-      ],
-    },
-    {
-      path: 'src/crates/execution/tool-contracts/src/mcp_tool_bridge.rs',
-      contracts: [
-        'build_mcp_tool_bridge_name',
-        'McpToolBridgeDefinition',
-        'McpToolBridgeBehaviorHints',
-        'build_mcp_tool_bridge_definition',
-        'mcp_tool_bridge_dynamic_tool_info',
-        'validate_mcp_tool_bridge_input',
-        'render_mcp_tool_bridge_use_message',
-        'render_mcp_tool_bridge_rejected_message',
-        'render_mcp_tool_bridge_result_message',
-        'build_mcp_tool_bridge_result',
-      ],
-    },
-    {
-      path: 'src/crates/execution/tool-contracts/src/acp_tool_bridge.rs',
-      contracts: [
-        'build_acp_external_agent_tool_name',
-        'AcpExternalAgentToolDefinition',
-        'build_acp_external_agent_tool_definition',
-        'acp_external_agent_tool_input_schema',
-        'validate_acp_external_agent_tool_input',
-        'render_acp_external_agent_use_message',
-        'render_acp_external_agent_rejected_message',
-        'render_acp_external_agent_result_message',
-        'render_acp_external_agent_result_for_assistant',
-        'build_acp_external_agent_tool_result',
-      ],
-    },
-    {
       path: 'src/crates/execution/tool-provider-groups/src/lib.rs',
       contracts: [
         'ToolPackFeatureGroup',
@@ -4327,38 +3454,6 @@ export function runManifestParserSelfTest({
         'enabled',
         'render_subagent_line',
       ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/subagent_task.rs',
-      contracts: [
-        'SubagentTaskCompletionResultInput',
-        'subagent_task_completion_result',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/deep_review/task_execution.rs',
-      contracts: [
-        'deep_review_task_completion_result',
-        'crate::subagent_task::subagent_task_completion_result',
-        'deep_review_cancelled_reviewer_result',
-        'should_emit_deep_review_retry_guidance',
-        'deep_review_retry_guidance',
-        'auto_retry_suppression_reason',
-        'ensure_deep_review_auto_retry_allowed',
-        'DeepReviewProviderCapacityQueueRuntime',
-        'DeepReviewProviderCapacityRetryRuntime',
-        'DeepReviewProviderCapacityRetryDecision',
-        'DeepReviewReviewerAdmissionQueueRuntime',
-        'QueueWaitTimer',
-      ],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/deep_review/report.rs',
-      contracts: ['fill_deep_review_runtime_tracker_signal'],
-    },
-    {
-      path: 'src/crates/execution/agent-runtime/src/deep_review/diagnostics.rs',
-      contracts: ['deep_review_runtime_diagnostics_log_line'],
     },
     {
       path: 'src/crates/assembly/core/src/agentic/deep_review/task_adapter.rs',
@@ -5102,20 +4197,6 @@ async fn release_baseline_claim(release: BaselineClaimRelease) -> Result<(), Dis
     throw new Error('SessionControl old create-path boundary rule must cover legacy create path');
   }
 
-  const sdkSmokeRuleText = forbiddenRuleTextForPath(
-    'src/crates/execution/agent-runtime/tests/agent_session_contracts/sdk_smoke.rs',
-  );
-  for (const forbiddenSdkSmokeImport of [
-    'openbitfun_runtime_services::test_support',
-    'FakeRuntimeServicesProvider',
-  ]) {
-    if (!sdkSmokeRuleText.includes(forbiddenSdkSmokeImport)) {
-      throw new Error(
-        `SDK smoke boundary rule must forbid ${forbiddenSdkSmokeImport}`,
-      );
-    }
-  }
-
   const remoteWorkspaceRule = forbiddenContentRules.find(
     (rule) => rule.path === 'src/crates/assembly/core/src/service/remote_ssh/workspace_state.rs',
   );
@@ -5530,7 +4611,7 @@ async fn release_baseline_claim(release: BaselineClaimRelease) -> Result<(), Dis
     (rule) => rule.crateName === 'agent-runtime-ipc',
   );
   for (const dependency of [
-    'openbitfun-agent-runtime',
+    'obf-agent-runtime',
     'openbitfun-sdk-host',
     'openbitfun-services-core',
     'openbitfun-services-integrations',
@@ -5558,7 +4639,7 @@ async fn release_baseline_claim(release: BaselineClaimRelease) -> Result<(), Dis
   const runtimeIpcProfile = dependencyProfileRules.find(
     (rule) => rule.crateName === 'agent-runtime-ipc',
   );
-  for (const dependency of ['openbitfun-agent-runtime', 'openbitfun-services-core', 'tauri', 'reqwest']) {
+  for (const dependency of ['obf-agent-runtime', 'openbitfun-services-core', 'tauri', 'reqwest']) {
     if (!runtimeIpcProfile?.forbiddenNonOptionalDeps.includes(dependency)) {
       throw new Error(`agent-runtime-ipc dependency profile must forbid ${dependency}`);
     }

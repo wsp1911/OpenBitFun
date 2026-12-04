@@ -193,7 +193,7 @@ Use these files for ownership details instead of expanding this guide:
 
 - `docs/architecture/product-architecture.md`
 - `docs/architecture/agent-runtime-services-design.md`
-- `src/crates/execution/agent-runtime/AGENTS.md`
+- [Published runtime host API](https://docs.rs/obf-agent-runtime/0.1.1/obf_agent_runtime/host/)
 - `src/crates/execution/tool-contracts/AGENTS.md`
 - `src/crates/execution/agent-workflows/AGENTS.md`
 - `src/crates/contracts/product-domains/AGENTS.md`

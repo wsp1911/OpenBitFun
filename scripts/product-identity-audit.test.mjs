@@ -310,10 +310,7 @@ test('keeps compile-time product identity reads in the canonical contract owner'
 
   assert.equal(violations.length, 1);
   assert.equal(violations[0].rule, 'duplicate-product-identity-owner');
-  assert.deepEqual(
-    violationsFor(source, 'src/crates/contracts/core-types/src/product_identity.rs'),
-    [],
-  );
+  assert.equal(violationsFor(source, 'src/crates/contracts/core-types/src/lib.rs').length, 1);
 });
 
 test('rejects pre-1.0 minimum versions and OpenBitFun release assets', () => {

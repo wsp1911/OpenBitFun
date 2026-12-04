@@ -200,7 +200,7 @@ OpenBitFun 2.0 仅在**落盘会话记录与配置**上兼容 1.x（会话、对
   - 产品定制与用户运行时配置和插件分开；GUI 和 TUI 只共享稳定产品事实，不共享布局、组件、主题键、键位或 renderer schema。组装结果只携带少量不可变产品身份/隔离/恢复/法律项 ID，不承载动态插件状态。
 - **OpenCode 实时配置或插件执行**：[`docs/architecture/extensions/opencode-extension-compatibility.md`](docs/architecture/extensions/opencode-extension-compatibility.md)、[`src/crates/adapters/opencode-adapter/AGENTS.md`](src/crates/adapters/opencode-adapter/AGENTS.md)。
   - 不要把兼容目标当成已实现能力，也不要扩张旧的 P0 静态预览受管包路径。
-- **Agent Hooks**：[`docs/features/agent-hooks.zh-CN.md`](docs/features/agent-hooks.zh-CN.md)（[English](docs/features/agent-hooks.md)）；引擎与分发归属见 [`agent-runtime`](src/crates/execution/agent-runtime/AGENTS.md) 与 [`core`](src/crates/assembly/core/AGENTS.md)。
+- **Agent Hooks**：[`docs/features/agent-hooks.zh-CN.md`](docs/features/agent-hooks.zh-CN.md)（[English](docs/features/agent-hooks.md)）；引擎与分发归属见 [`agent-runtime`](https://docs.rs/obf-agent-runtime/0.1.1/obf_agent_runtime/host/) 与 [`core`](src/crates/assembly/core/AGENTS.md)。
   - 原生用户 Hooks 遵循 Codex Hook 契约（<https://learn.chatgpt.com/docs/hooks>），不要另起炉灶，新增或消除差异时同步更新差异表。
 - **SDLC Harness（生命周期证据、门禁、Artifact Graph、Project Profile、Deep Review、目标项目治理）**：[`docs/sdlc-harness/README.md`](docs/sdlc-harness/README.md)、[`docs/sdlc-harness/design.md`](docs/sdlc-harness/design.md)。
   - 不要把 OpenBitFun 仓库假设硬编码为目标项目规则；质量保护保持面向目标项目、基于证据、按风险分级、成本可控并可审计。

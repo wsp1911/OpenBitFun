@@ -37,3 +37,37 @@ fn unknown_and_source_qualified_agent_identity_survives_normalization() {
     assert_eq!(canonical_agent_config_id("coding_shared"), "Standard");
     assert_eq!(canonical_agent_id("coding_shared"), "coding_shared");
 }
+
+#[test]
+fn published_harness_ids_match_the_product_contract() {
+    let contract: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../../../shared/agent-harness/contract.json"
+    ))
+    .unwrap();
+    let harnesses = contract["harnesses"].as_array().unwrap();
+    assert_eq!(HarnessId::ALL.len(), harnesses.len());
+    for entry in harnesses {
+        let id = entry["id"].as_str().unwrap();
+        let parsed: HarnessId = serde_json::from_value(entry["id"].clone()).unwrap();
+        assert_eq!(parsed.as_str(), id);
+        assert_eq!(
+            parsed.legacy_wire_id(),
+            entry["legacyWireId"].as_str().unwrap()
+        );
+        for alias in entry["legacyIds"].as_array().unwrap() {
+            assert_eq!(
+                HarnessId::from_legacy_id(alias.as_str().unwrap()),
+                Some(parsed)
+            );
+            assert_eq!(
+                serde_json::from_value::<HarnessId>(alias.clone()).unwrap(),
+                parsed
+            );
+        }
+        if let Some(aliases) = entry["legacyConfigIds"].as_array() {
+            for alias in aliases {
+                assert_eq!(canonical_agent_config_id(alias.as_str().unwrap()), id);
+            }
+        }
+    }
+}

@@ -249,7 +249,7 @@ Computer Use 的控制会话、系统共享提示、后台输入边界与 macOS 
 
 桌面、CLI 和 SDK Host 通过 `assembly/core` 的 `ConversationCoordinator → Scheduler → ExecutionEngine → RoundExecutor → ToolPipeline` 进入同一生产链。模型尝试、工具结果回送和 Turn 的继续或结束由 `agent-runtime` 的 `model_round` 和 `turn_execution` 处理，工具批次的预检、执行与重试由 `tool-runtime` 处理。Core 仍持有会话协调、上下文压缩及模型与工具的产品适配。`assembly/core` 因此仍是过渡期兼容组装与实际 owner，不能被描述成只有 wiring。后续迁移必须逐条切换真实调用方、保留行为等价测试并删除旧写入方；移动 DTO、增加 feature 或 re-export 均不算 owner 迁移。当前仍位于 Runtime/Core 的 DeepReview 兼容逻辑只允许迁出和修复，不继续承接新的产品行为。
 
-`assembly/agent` 提供可独立链接的 Rust 本地装配，并与 Core 共用权限管理器构造和持久化记录投影。基础权限类型和策略由 `contracts/permission-contracts` 持有；产品域保留原有导入路径。
+独立 Rust 应用通过 crates.io 的 `obf-agent-runtime` 使用本地装配。Core 使用同一发布包的权限管理器和持久化记录投影。产品侧的 `contracts/permission-contracts` 从 `obf-agent-core` 导出共享权限类型与策略。
 
 `assembly/agent-content` 只持有随产品发布的不可变内置 Agent prompt 字节和兼容 key；选择、渲染、模式策略、
 Memory/Insights 工作流与运行时状态仍由 Core 的既有 owner 持有。该 crate 不是通用 prompt registry，也不加载

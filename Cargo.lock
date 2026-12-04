@@ -5452,33 +5452,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "obf-agent-providers"
-version = "0.1.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "14821a1b91a78383e9f3274e1d1c446e4acd4658556d9c1eb72443dcc57f2325"
-dependencies = [
- "anyhow",
- "async-trait",
- "chrono",
- "eventsource-stream",
- "futures",
- "hex",
- "log",
- "obf-agent-core",
- "reqwest",
- "rustls",
- "serde",
- "serde_json",
- "sha2",
- "tokio",
- "tokio-stream",
- "tokio-tungstenite 0.29.0",
- "tokio-util",
- "urlencoding",
- "windows 0.61.3",
-]
-
-[[package]]
 name = "obf-agent-runtime"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5498,7 +5471,6 @@ dependencies = [
  "libc",
  "log",
  "obf-agent-core",
- "obf-agent-providers",
  "regex",
  "rusqlite",
  "schemars 1.2.2",
@@ -5732,43 +5704,8 @@ dependencies = [
 ]
 
 [[package]]
-name = "openbitfun-agent"
-version = "2.0.0"
-dependencies = [
- "obf-agent-runtime",
-]
-
-[[package]]
 name = "openbitfun-agent-content"
 version = "2.0.0"
-
-[[package]]
-name = "openbitfun-agent-runtime"
-version = "2.0.0"
-dependencies = [
- "async-trait",
- "dashmap",
- "hex",
- "jsonschema",
- "libc",
- "log",
- "obf-agent-runtime",
- "openbitfun-agent-stream",
- "openbitfun-agent-tools",
- "openbitfun-core-types",
- "openbitfun-events",
- "openbitfun-runtime-ports",
- "openbitfun-runtime-services",
- "regex",
- "serde",
- "serde_json",
- "serde_yaml",
- "sha2",
- "thiserror 2.0.19",
- "tokio",
- "tokio-util",
- "uuid",
-]
 
 [[package]]
 name = "openbitfun-agent-runtime-ipc"
@@ -6318,7 +6255,7 @@ dependencies = [
  "chrono",
  "dunce",
  "hex",
- "openbitfun-agent-runtime",
+ "obf-agent-runtime",
  "openbitfun-config-contracts",
  "openbitfun-core-types",
  "openbitfun-legacy-migration",

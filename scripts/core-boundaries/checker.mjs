@@ -45,8 +45,6 @@ import {
   scanForbiddenContentUnder,
 } from './source-content-checks.mjs';
 import {
-  agentRuntimeIntegrationTestTargets,
-  checkAgentRuntimeIntegrationTestTopology,
   checkCliIntegrationTestTopology,
   checkExternalSourceIntegrationTestTopologies,
   checkReviewedIntegrationTestTopologies,
@@ -1103,7 +1101,6 @@ export function runCoreBoundaryCheck() {
       createFacadeLineChecker,
       escapeRegex,
       validateExplicitIntegrationTestTopology,
-      agentRuntimeIntegrationTestTargets,
       cliIntegrationTestTargets,
     });
     console.log('Core boundary check self-test passed.');
@@ -1113,7 +1110,6 @@ export function runCoreBoundaryCheck() {
   checkCrateLayoutRules();
   failures.push(...checkTuiLegacyBackendRatchet(ROOT));
   failures.push(...checkCargoDependencyBoundariesSafely({ root: ROOT, crateLayoutRules }));
-  failures.push(...checkAgentRuntimeIntegrationTestTopology(ROOT));
   failures.push(...checkCliIntegrationTestTopology(ROOT));
   failures.push(...checkExternalSourceIntegrationTestTopologies(ROOT), ...checkReviewedIntegrationTestTopologies(ROOT));
   failures.push(...checkPeerCommandPolicySync(ROOT));

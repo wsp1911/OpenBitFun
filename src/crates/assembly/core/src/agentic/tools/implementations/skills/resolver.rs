@@ -1,6 +1,6 @@
 //! Compatibility re-export for skill availability resolution.
 //!
-//! The provider-neutral owner lives in `openbitfun-agent-runtime`.
+//! The provider-neutral owner lives in `obf-agent-runtime`.
 
 pub use obf_agent_runtime::host::skills::{
     normalize_user_mode_skill_overrides, resolve_skill_default_enabled_for_mode,

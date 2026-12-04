@@ -7,7 +7,6 @@ export {
   rustWebUiSourceBoundaryRule,
 } from './source/forbidden-rules.mjs';
 export {
-  agentRuntimeRootPublicModules,
   publicApiAllowlistRules,
   publicApiContractSlices,
 } from './source/public-api-rules.mjs';

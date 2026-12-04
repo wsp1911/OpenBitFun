@@ -1,6 +1,6 @@
 use super::common::{read_bounded_json, stage_domain_dir};
-use openbitfun_agent_runtime::custom_agent::{custom_agent_read_markdown_str, CustomAgentLevel};
-use openbitfun_agent_runtime::skills::{SkillData, SkillLocation, OPENBITFUN_SYSTEM_SKILL_DIR};
+use obf_agent_runtime::host::custom_agent::{custom_agent_read_markdown_str, CustomAgentLevel};
+use obf_agent_runtime::host::skills::{SkillData, SkillLocation, OPENBITFUN_SYSTEM_SKILL_DIR};
 use openbitfun_legacy_migration::{
     atomic_write_bytes, atomic_write_json, DomainContext, DomainScan, LegacyDomainAdapter,
     LegacyMigrationError, LegacyMigrationResult, MigrationRoots,

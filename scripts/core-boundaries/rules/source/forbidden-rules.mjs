@@ -1,21 +1,5 @@
 // Boundary rules for source ownership, facades, and required owner content.
 
-import { agentRuntimeRootPublicModules } from './public-api-rules.mjs';
-
-const allowedRuntimeRootLines = [
-  String.raw`[ \t]*`,
-  String.raw`[ \t]*//!.*`,
-  String.raw`#\[cfg\(feature = "agent-runtime"\)\]`,
-  String.raw`#\[cfg\(all\(not\(feature = "agent-runtime"\), feature = "(?:account-routing|definition-contracts|native-hook-settings|structured-output)"\)\)\]`,
-  'pub mod (?:account_routing|channel_routing|custom_agent|native_hooks|prompt|skills|structured_output);',
-  `pub use obf_agent_runtime::host::(?:${agentRuntimeRootPublicModules.join('|')});`,
-  'pub use obf_agent_runtime::host as (?:runtime|sdk);',
-];
-const agentRuntimeRootUnexpectedLine = new RegExp(
-  String.raw`^(?!(?:${allowedRuntimeRootLines.join('|')})\r?$).+$`,
-  'm',
-);
-
 export const forbiddenContentRules = [
   {
     path: 'src/apps/desktop/src/api/path_target.rs',
@@ -63,17 +47,6 @@ export const forbiddenContentRules = [
       {
         regex: /^rustls\s*=\s*\{[^\n}]*,\s*features\s*=/m,
         message: 'root workspace Rustls dependency must not select crypto-provider capabilities',
-      },
-    ],
-  },
-  {
-    path: 'src/crates/execution/agent-runtime/src/lib.rs',
-    reason:
-      'Agent Runtime root is a flat feature-owned module wrapper, not a feature-free implementation surface',
-    patterns: [
-      {
-        regex: agentRuntimeRootUnexpectedLine,
-        message: 'unexpected Agent Runtime root content outside the reviewed cfg/module pairs',
       },
     ],
   },
@@ -196,111 +169,12 @@ export const forbiddenContentRules = [
     ],
   },
   {
-    path: 'src/crates/contracts/runtime-ports/src/plugin.rs',
-    patterns: [
-      {
-        regex: /\bserde_json::Value\b|\bserde_json::Map\b|\bjson!\b/,
-        message:
-          'plugin runtime contracts must not expose raw JSON ABI; use typed refs, descriptors, candidates, diagnostics, and quarantine facts',
-      },
-      {
-        regex: /\bpub\s+(?:\w+\s+)*payload\s*:\s*serde_json::Value\b/,
-        message:
-          'PluginDispatchEnvelope must not regress to raw payload transport across the plugin runtime boundary',
-      },
-      {
-        regex: /\bpub\s+accepted\s*:\s*bool\b/,
-        message:
-          'PluginResponseEnvelope must return typed effect candidates and diagnostics instead of an accepted bool',
-      },
-      {
-        regex: /product-full/,
-        message:
-          'plugin runtime contracts must not pull product-full delivery assumptions into runtime-ports',
-      },
-      {
-        regex: /\b(?:TrustEpochAdvanced|PluginUpdated|PolicyUpdated)\b/,
-        message:
-          'P0-B quarantine clear condition public API must only expose implemented HostRestarted semantics',
-      },
-      {
-        regex: /\brequires_permission\b|\bpermission_prompt\b/,
-        message:
-          'plugin effect permission state must use PluginPermissionGate to avoid invalid required-without-prompt combinations',
-      },
-      {
-        regex: /\bNotRequired\b|\bPluginMaterializeCondition\b|\bmaterialize_when\b/,
-        message:
-          'plugin effect materialization must be derived from an auditable PluginPermissionGate, not an unaudited no-op or free materialize flag',
-      },
-      {
-        regex: /\bPermissionPromptEffectKind\s*\{[^}]*\bUnsupported\b|\bPluginEffectCandidatePayload\s*\{[^}]*\bUnsupported\b/s,
-        message:
-          'unsupported plugin capabilities must be reported as typed diagnostics/status, not permission prompts or effect candidates',
-      },
-    ],
-  },
-  {
     path: 'src/crates/adapters/transport/src/adapters/sink.rs',
     patterns: [
       {
         regex: /\bAgenticEvent::[A-Z]/,
         message:
           'the sink transport adapter must not match agentic event variants directly; use openbitfun-events frontend projection',
-      },
-    ],
-  },
-  {
-    path: 'src/crates/execution/agent-runtime/tests/agent_session_contracts/sdk_smoke.rs',
-    patterns: [
-      {
-        regex: /\bopenbitfun_runtime_services::test_support\b/,
-        message:
-          'agent-runtime SDK smoke tests must prove the public sdk facade is enough; do not rely on runtime-services test_support',
-      },
-      {
-        regex: /\bFakeRuntimeServicesProvider\b/,
-        message:
-          'agent-runtime SDK smoke tests must build fake services through sdk-reexported ports and RuntimeServicesBuilder',
-      },
-    ],
-  },
-  {
-    path: 'src/crates/execution/agent-runtime/src/sdk.rs',
-    patterns: [
-      {
-        regex: /\bopenbitfun_core\b/,
-        message: 'SDK facade must not expose openbitfun-core',
-      },
-      {
-        regex: /\bopenbitfun_product_capabilities\b/,
-        message: 'SDK facade must not expose product assembly facts',
-      },
-      {
-        regex: /\btauri\b/,
-        message: 'SDK facade must not expose Tauri APIs',
-      },
-      {
-        regex: /\bAppHandle\b/,
-        message: 'SDK facade must not expose desktop app handles',
-      },
-      {
-        regex: /\breqwest\b/,
-        message: 'SDK facade must not expose concrete HTTP clients',
-      },
-      {
-        regex: /\bgit2\b/,
-        message: 'SDK facade must not expose concrete Git providers',
-      },
-      {
-        regex: /\brmcp\b/,
-        message: 'SDK facade must not expose concrete MCP clients',
-      },
-      {
-        regex:
-          /\b(?:PluginRuntime[A-Za-z0-9_]*|PluginDispatchEnvelope|PluginResponseEnvelope|PluginRuntimeReadRequest|PluginRuntimeReadResponse|PluginStatusSnapshot|PluginQuarantineState|PluginHostLifecycle[A-Za-z0-9_]*)\b/,
-        message:
-          'SDK facade must not expose raw plugin runtime client contracts; use product assembly or Server/API projection instead',
       },
     ],
   },
@@ -630,21 +504,6 @@ export const forbiddenContentRules = [
         regex: /\bfn\s+parse_weixin_cdn_aes_key\b/,
         message:
           'core Weixin bot facade must not own provider CDN AES key parsing; use openbitfun-services-integrations Weixin provider',
-      },
-    ],
-  },
-  {
-    path: 'src/crates/contracts/core-types/src/ai.rs',
-    patterns: [
-      {
-        regex: /\bresolve_request_url\b/,
-        message:
-          'core-types may own AI DTOs, but provider URL resolution belongs in adapter or assembly compatibility owners',
-      },
-      {
-        regex: /\b(?:chat\/completions|v1\/messages|streamGenerateContent)\b/,
-        message:
-          'core-types must not encode provider endpoint paths; keep protocol URL behavior above contracts',
       },
     ],
   },
@@ -999,22 +858,22 @@ export const forbiddenContentRules = [
       {
         regex: /\bstatic GLOBAL_DEEP_REVIEW_BUDGET_TRACKER\b/,
         message:
-          'core DeepReview policy facade must not re-own runtime budget state; use openbitfun-agent-runtime::deep_review',
+          'core DeepReview policy facade must not re-own runtime budget state; use obf_agent_runtime::host::deep_review',
       },
       {
         regex: /\bstatic GLOBAL_DEEP_REVIEW_QUEUE_CONTROL_TRACKER\b/,
         message:
-          'core DeepReview policy facade must not re-own queue control state; use openbitfun-agent-runtime::deep_review',
+          'core DeepReview policy facade must not re-own queue control state; use obf_agent_runtime::host::deep_review',
       },
       {
         regex: /\bpub struct DeepReviewExecutionPolicy\b/,
         message:
-          'core DeepReview policy facade must not redefine execution policy; use openbitfun-agent-runtime::deep_review',
+          'core DeepReview policy facade must not redefine execution policy; use obf_agent_runtime::host::deep_review',
       },
       {
         regex: /\bpub fn record_deep_review_task_budget\b/,
         message:
-          'core DeepReview policy facade must not re-own task budget recording; use openbitfun-agent-runtime::deep_review',
+          'core DeepReview policy facade must not re-own task budget recording; use obf_agent_runtime::host::deep_review',
       },
     ],
   },
@@ -1024,12 +883,12 @@ export const forbiddenContentRules = [
       {
         regex: /\bfn fill_deep_review_packet_metadata\b/,
         message:
-          'core DeepReview report must not re-own packet metadata enrichment; use openbitfun-agent-runtime::deep_review::report',
+          'core DeepReview report must not re-own packet metadata enrichment; use obf_agent_runtime::host::deep_review::report',
       },
       {
         regex: /\bfn deep_review_cache_from_completed_reviewers\b/,
         message:
-          'core DeepReview report must not re-own cache update logic; use openbitfun-agent-runtime::deep_review::report',
+          'core DeepReview report must not re-own cache update logic; use obf_agent_runtime::host::deep_review::report',
       },
       {
         regex: /\bmetadata\.deep_review_cache\s*=\s*Some\s*\(/,
@@ -1039,17 +898,17 @@ export const forbiddenContentRules = [
       {
         regex: /\bstruct DeepReviewCacheUpdate\b/,
         message:
-          'core DeepReview report must not re-own cache update DTO; use openbitfun-agent-runtime::deep_review::report',
+          'core DeepReview report must not re-own cache update DTO; use obf_agent_runtime::host::deep_review::report',
       },
       {
         regex: /"kind": "concurrency_limited"/,
         message:
-          'core DeepReview report must not re-own runtime tracker reliability signal shaping; use openbitfun-agent-runtime::deep_review::report',
+          'core DeepReview report must not re-own runtime tracker reliability signal shaping; use obf_agent_runtime::host::deep_review::report',
       },
       {
         regex: /DeepReview runtime diagnostics:/,
         message:
-          'core DeepReview report must not re-own runtime diagnostics log formatting; use openbitfun-agent-runtime::deep_review::diagnostics',
+          'core DeepReview report must not re-own runtime diagnostics log formatting; use obf_agent_runtime::host::deep_review::diagnostics',
       },
     ],
   },
@@ -1059,47 +918,47 @@ export const forbiddenContentRules = [
       {
         regex: /\bfn string_for_any_key\b/,
         message:
-          'core DeepReview task adapter must not re-own manifest key normalization; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own manifest key normalization; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bfn deep_review_packet_id_for_cache\b/,
         message:
-          'core DeepReview task adapter must not re-own packet id inference; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own packet id inference; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bfn ensure_deep_review_retry_coverage\b/,
         message:
-          'core DeepReview task adapter must not re-own retry coverage validation; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own retry coverage validation; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bfn provider_capacity_queue_wait_seconds_for_attempt\b/,
         message:
-          'core DeepReview task adapter must not re-own provider capacity backoff; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own provider capacity backoff; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bclassify_deep_review_capacity_error\b/,
         message:
-          'core DeepReview task adapter must not directly classify provider or local capacity errors; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not directly classify provider or local capacity errors; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bDeepReviewCapacityFailFastReason::DeterministicProviderError\b/,
         message:
-          'core DeepReview task adapter must not re-own provider capacity category fallback; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own provider capacity category fallback; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bfn provider_capacity_wait_can_wake_on_active_reviewer_release\b/,
         message:
-          'core DeepReview task adapter must not re-own provider capacity queue wake policy; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own provider capacity queue wake policy; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bqueue_expired_without_active_reviewer\b/,
         message:
-          'core DeepReview task adapter must not re-own reviewer admission queue expiry policy; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own reviewer admission queue expiry policy; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bstruct QueueWaitTimer\b/,
         message:
-          'core DeepReview task adapter must not re-own queue wait timing; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own queue wait timing; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /runtime_task_execution::decide_provider_capacity_queue_step/,
@@ -1114,37 +973,37 @@ export const forbiddenContentRules = [
       {
         regex: /\bcontrol_snapshot\.(?:cancelled|paused|skip_optional)\b/,
         message:
-          'core DeepReview task adapter must not re-own queue control decision priority; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own queue control decision priority; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /\bfn prompt_with_deep_review_retry_scope\b/,
         message:
-          'core DeepReview task adapter must not re-own retry prompt shaping; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own retry prompt shaping; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /<partial_result status=/,
         message:
-          'core DeepReview task adapter must not re-own task completion result presentation; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own task completion result presentation; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /completed successfully with result:/,
         message:
-          'core DeepReview task adapter must not re-own task completion result presentation; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own task completion result presentation; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /Retries used:/,
         message:
-          'core DeepReview task adapter must not re-own retry guidance presentation; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own retry guidance presentation; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /DeepReview automatic retry elapsed guard exceeded/,
         message:
-          'core DeepReview task adapter must not re-own auto-retry admission policy; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own auto-retry admission policy; use obf_agent_runtime::host::deep_review::task_execution',
       },
       {
         regex: /cancelled coverage/,
         message:
-          'core DeepReview task adapter must not re-own cancelled reviewer presentation; use openbitfun-agent-runtime::deep_review::task_execution',
+          'core DeepReview task adapter must not re-own cancelled reviewer presentation; use obf_agent_runtime::host::deep_review::task_execution',
       },
     ],
   },
@@ -1224,12 +1083,12 @@ export const forbiddenContentRules = [
       {
         regex: /\bComputer use \/ `key_chord`\b/,
         message:
-          'core prompt builder must not re-own ComputerUse environment guidance; use openbitfun-agent-runtime::prompt',
+          'core prompt builder must not re-own ComputerUse environment guidance; use obf_agent_runtime::host::prompt',
       },
       {
         regex: /\bfn computer_use_key_chord_guidance\b/,
         message:
-          'core prompt builder must not re-own prompt environment guidance helpers; use openbitfun-agent-runtime::prompt',
+          'core prompt builder must not re-own prompt environment guidance helpers; use obf_agent_runtime::host::prompt',
       },
     ],
   },
@@ -1582,12 +1441,12 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub\s+enum\s+UserContextSection\b/,
         message:
-          'core prompt builder must not own user-context section facts; use openbitfun-agent-runtime prompt contracts',
+          'core prompt builder must not own user-context section facts; use obf-agent-runtime prompt contracts',
       },
       {
         regex: /\bpub\s+struct\s+UserContextPolicy\b/,
         message:
-          'core prompt builder must not own user-context policy facts; use openbitfun-agent-runtime prompt contracts',
+          'core prompt builder must not own user-context policy facts; use obf-agent-runtime prompt contracts',
       },
     ],
   },
@@ -1597,37 +1456,37 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub const STANDARD_HARNESS_PROMPT_TEMPLATE\b/,
         message:
-          'core agent mode module must not own Standard Harness prompt facts; use openbitfun-agent-runtime agents',
+          'core agent mode module must not own Standard Harness prompt facts; use obf-agent-runtime agents',
       },
       {
         regex: /\bpub const STANDARD_HARNESS_CONFIG_ID\b/,
         message:
-          'core agent mode module must not own Standard Harness config profile facts; use openbitfun-agent-runtime agents',
+          'core agent mode module must not own Standard Harness config profile facts; use obf-agent-runtime agents',
       },
       {
         regex: /\bpub const STANDARD_HARNESS_CONFIG_MEMBERS\b/,
         message:
-          'core agent mode module must not own Standard Harness membership facts; use openbitfun-agent-runtime agents',
+          'core agent mode module must not own Standard Harness membership facts; use obf-agent-runtime agents',
       },
       {
         regex: /\bpub fn resolve_mode_config_profile_id\b/,
         message:
-          'core agent mode module must not own mode config profile resolution; use openbitfun-agent-runtime agents',
+          'core agent mode module must not own mode config profile resolution; use obf-agent-runtime agents',
       },
       {
         regex: /\bpub fn mode_config_profile_member_mode_ids\b/,
         message:
-          'core agent mode module must not own mode config profile membership; use openbitfun-agent-runtime agents',
+          'core agent mode module must not own mode config profile membership; use obf-agent-runtime agents',
       },
       {
         regex: /\bpub fn mode_config_profile_label\b/,
         message:
-          'core agent mode module must not own mode config profile labels; use openbitfun-agent-runtime agents',
+          'core agent mode module must not own mode config profile labels; use obf-agent-runtime agents',
       },
       {
         regex: /\bpub fn standard_harness_user_context_policy\b/,
         message:
-          'core agent mode module must not own Standard Harness context policy; use openbitfun-agent-runtime agents',
+          'core agent mode module must not own Standard Harness context policy; use obf-agent-runtime agents',
       },
     ],
   },
@@ -1637,12 +1496,12 @@ export const forbiddenContentRules = [
       {
         regex: /"agentic"\s*=>\s*0[\s\S]*"Cowork"\s*=>\s*1/,
         message:
-          'core agent registry query must not own mode presentation order; use openbitfun-agent-runtime agents',
+          'core agent registry query must not own mode presentation order; use obf-agent-runtime agents',
       },
       {
         regex: /\bfn subagent_source_rank\b/,
         message:
-          'core agent registry query must not own subagent source presentation rank; use openbitfun-agent-runtime agents',
+          'core agent registry query must not own subagent source presentation rank; use obf-agent-runtime agents',
       },
     ],
   },
@@ -1652,7 +1511,7 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub enum SubAgentSource\b/,
         message:
-          'core agent registry must not own subagent source DTOs; use openbitfun-agent-runtime agents',
+          'core agent registry must not own subagent source DTOs; use obf-agent-runtime agents',
       },
     ],
   },
@@ -1662,32 +1521,32 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub const PROMPT_CACHE_SCHEMA_VERSION\b/,
         message:
-          'core prompt cache must not own prompt-cache schema facts; use openbitfun-agent-runtime prompt_cache',
+          'core prompt cache must not own prompt-cache schema facts; use obf-agent-runtime prompt_cache',
       },
       {
         regex: /\bpub struct PromptCachePolicy\b/,
         message:
-          'core prompt cache must not own prompt-cache policy; use openbitfun-agent-runtime prompt_cache',
+          'core prompt cache must not own prompt-cache policy; use obf-agent-runtime prompt_cache',
       },
       {
         regex: /\bpub struct SessionPromptCache\b/,
         message:
-          'core prompt cache must not own prompt-cache DTOs; use openbitfun-agent-runtime prompt_cache',
+          'core prompt cache must not own prompt-cache DTOs; use obf-agent-runtime prompt_cache',
       },
       {
         regex: /\bpub enum PromptCacheScope\b/,
         message:
-          'core prompt cache must not own prompt-cache invalidation scope; use openbitfun-agent-runtime prompt_cache',
+          'core prompt cache must not own prompt-cache invalidation scope; use obf-agent-runtime prompt_cache',
       },
       {
         regex: /\bpub struct SessionPromptCacheStore\b/,
         message:
-          'core prompt cache must not own in-memory prompt-cache store; use openbitfun-agent-runtime prompt_cache',
+          'core prompt cache must not own in-memory prompt-cache store; use obf-agent-runtime prompt_cache',
       },
       {
         regex: /\bpub enum PromptCacheLookup\b/,
         message:
-          'core prompt cache must not own prompt-cache lookup outcomes; use openbitfun-agent-runtime prompt_cache',
+          'core prompt cache must not own prompt-cache lookup outcomes; use obf-agent-runtime prompt_cache',
       },
     ],
   },
@@ -1697,22 +1556,22 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub struct FileRevision\b/,
         message:
-          'core review_read_receipt must not own file revision DTOs; use openbitfun-agent-runtime review_read_receipt',
+          'core review_read_receipt must not own file revision DTOs; use obf-agent-runtime review_read_receipt',
       },
       {
         regex: /\bpub struct ReviewReadCoverage\b/,
         message:
-          'core review_read_receipt must not own review coverage DTOs; use openbitfun-agent-runtime review_read_receipt',
+          'core review_read_receipt must not own review coverage DTOs; use obf-agent-runtime review_read_receipt',
       },
       {
         regex: /\bpub struct ReviewReadReceiptStore\b/,
         message:
-          'core review_read_receipt must not own the receipt store; use openbitfun-agent-runtime review_read_receipt',
+          'core review_read_receipt must not own the receipt store; use obf-agent-runtime review_read_receipt',
       },
       {
         regex: /\bDashMap\b/,
         message:
-          'core review_read_receipt must not own receipt storage maps; use openbitfun-agent-runtime review_read_receipt',
+          'core review_read_receipt must not own receipt storage maps; use obf-agent-runtime review_read_receipt',
       },
     ],
   },
@@ -1722,32 +1581,32 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub enum EvidenceLedgerTargetKind\b/,
         message:
-          'core evidence_ledger must not own evidence ledger DTOs; use openbitfun-agent-runtime evidence_ledger',
+          'core evidence_ledger must not own evidence ledger DTOs; use obf-agent-runtime evidence_ledger',
       },
       {
         regex: /\bpub struct EvidenceLedgerEvent\b/,
         message:
-          'core evidence_ledger must not own evidence ledger events; use openbitfun-agent-runtime evidence_ledger',
+          'core evidence_ledger must not own evidence ledger events; use obf-agent-runtime evidence_ledger',
       },
       {
         regex: /\bpub struct SessionEvidenceLedger\b/,
         message:
-          'core evidence_ledger must not own evidence ledger store; use openbitfun-agent-runtime evidence_ledger',
+          'core evidence_ledger must not own evidence ledger store; use obf-agent-runtime evidence_ledger',
       },
       {
         regex: /\bimpl From<EvidenceLedgerSummary> for CompressionContract\b/,
         message:
-          'core evidence_ledger must not own compression contract projection; use openbitfun-agent-runtime evidence_ledger',
+          'core evidence_ledger must not own compression contract projection; use obf-agent-runtime evidence_ledger',
       },
       {
         regex: /\buuid::Uuid::new_v4\b/,
         message:
-          'core evidence_ledger must not own evidence ledger event id generation; use openbitfun-agent-runtime evidence_ledger',
+          'core evidence_ledger must not own evidence ledger event id generation; use obf-agent-runtime evidence_ledger',
       },
       {
         regex: /\bDashMap\b/,
         message:
-          'core evidence_ledger must not own evidence ledger storage maps; use openbitfun-agent-runtime evidence_ledger',
+          'core evidence_ledger must not own evidence ledger storage maps; use obf-agent-runtime evidence_ledger',
       },
     ],
   },
@@ -1757,7 +1616,7 @@ export const forbiddenContentRules = [
       {
         regex: /\bimpl From<LightCheckpoint> for EvidenceLedgerCheckpoint\b/,
         message:
-          'core tool context runtime must not own checkpoint evidence projection; use openbitfun-agent-runtime evidence_ledger',
+          'core tool context runtime must not own checkpoint evidence projection; use obf-agent-runtime evidence_ledger',
       },
       {
         regex: /\bTerminalRuntimePort\b/,
@@ -1772,17 +1631,17 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub struct UserInputManager\b/,
         message:
-          'core user_input_manager must not own user-input channel state; use openbitfun-agent-runtime user_questions',
+          'core user_input_manager must not own user-input channel state; use obf-agent-runtime user_questions',
       },
       {
         regex: /\boneshot::Sender\b/,
         message:
-          'core user_input_manager must not own user-input wait channels; use openbitfun-agent-runtime user_questions',
+          'core user_input_manager must not own user-input wait channels; use obf-agent-runtime user_questions',
       },
       {
         regex: /\bDashMap\b/,
         message:
-          'core user_input_manager must not own user-input channel storage; use openbitfun-agent-runtime user_questions',
+          'core user_input_manager must not own user-input channel storage; use obf-agent-runtime user_questions',
       },
     ],
   },
@@ -1812,7 +1671,7 @@ export const forbiddenContentRules = [
       {
         regex: /\bArc<DashMap<String,\s*CancellationToken>>\b/,
         message:
-          'core round executor must not own dialog-turn cancellation token storage; use openbitfun-agent-runtime turn_cancellation',
+          'core round executor must not own dialog-turn cancellation token storage; use obf-agent-runtime turn_cancellation',
       },
       {
         regex: /\bcancellation_tokens:\s*Arc<DashMap\b/,
@@ -2177,17 +2036,17 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub struct TurnSkillAgentSnapshotStore\b/,
         message:
-          'core turn_skill_agent_snapshot_store must not own in-memory skill/agent snapshot store; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core turn_skill_agent_snapshot_store must not own in-memory skill/agent snapshot store; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bDashMap\b/,
         message:
-          'core turn_skill_agent_snapshot_store must not own skill/agent snapshot storage maps; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core turn_skill_agent_snapshot_store must not own skill/agent snapshot storage maps; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bBTreeMap\b/,
         message:
-          'core turn_skill_agent_snapshot_store must not own sparse turn snapshot ordering; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core turn_skill_agent_snapshot_store must not own sparse turn snapshot ordering; use obf-agent-runtime skill_agent_snapshot',
       },
     ],
   },
@@ -2197,37 +2056,37 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub struct SkillSnapshotEntry\b/,
         message:
-          'core skill_agent_snapshot must not own skill snapshot DTOs; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core skill_agent_snapshot must not own skill snapshot DTOs; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bpub struct AgentSnapshotEntry\b/,
         message:
-          'core skill_agent_snapshot must not own agent snapshot DTOs; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core skill_agent_snapshot must not own agent snapshot DTOs; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bpub struct TurnSkillAgentSnapshot\b/,
         message:
-          'core skill_agent_snapshot must not own turn snapshot DTOs; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core skill_agent_snapshot must not own turn snapshot DTOs; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bpub struct SkillAgentDiff\b/,
         message:
-          'core skill_agent_snapshot must not own skill/agent diff contracts; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core skill_agent_snapshot must not own skill/agent diff contracts; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bpub fn diff_skill_agent_snapshot\b/,
         message:
-          'core skill_agent_snapshot must not own skill/agent diff rendering; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core skill_agent_snapshot must not own skill/agent diff rendering; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bfn render_titled_skill_entries\b/,
         message:
-          'core skill_agent_snapshot must not own skill update rendering helpers; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core skill_agent_snapshot must not own skill update rendering helpers; use obf-agent-runtime skill_agent_snapshot',
       },
       {
         regex: /\bfn render_titled_subagent_entries\b/,
         message:
-          'core skill_agent_snapshot must not own agent update rendering helpers; use openbitfun-agent-runtime skill_agent_snapshot',
+          'core skill_agent_snapshot must not own agent update rendering helpers; use obf-agent-runtime skill_agent_snapshot',
       },
     ],
   },
@@ -2237,12 +2096,12 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub\s+struct\s+ToolListingSections\b/,
         message:
-          'core prompt builder must not own tool-listing reminder facts; use openbitfun-agent-runtime prompt contracts',
+          'core prompt builder must not own tool-listing reminder facts; use obf-agent-runtime prompt contracts',
       },
       {
         regex: /\bpub\s+struct\s+PrependedPromptReminders\b/,
         message:
-          'core prompt builder must not own prepended-reminder ordering facts; use openbitfun-agent-runtime prompt contracts',
+          'core prompt builder must not own prepended-reminder ordering facts; use obf-agent-runtime prompt contracts',
       },
     ],
   },
@@ -2252,7 +2111,7 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub\s+enum\s+FinishReason\b/,
         message:
-          'core execution types must not own finish-reason event facts; use openbitfun-agent-runtime events',
+          'core execution types must not own finish-reason event facts; use obf-agent-runtime events',
       },
     ],
   },
@@ -2262,17 +2121,17 @@ export const forbiddenContentRules = [
       {
         regex: /SessionState::Idle\s*=>\s*"idle"/,
         message:
-          'core event types must not own session-state wire labels; use openbitfun-agent-runtime events',
+          'core event types must not own session-state wire labels; use obf-agent-runtime events',
       },
       {
         regex: /SessionState::Processing\s*\{[^}]*\}\s*=>\s*"processing"/,
         message:
-          'core event types must not own session-state wire labels; use openbitfun-agent-runtime events',
+          'core event types must not own session-state wire labels; use obf-agent-runtime events',
       },
       {
         regex: /SessionState::Error\s*\{[^}]*\}\s*=>\s*"error"/,
         message:
-          'core event types must not own session-state wire labels; use openbitfun-agent-runtime events',
+          'core event types must not own session-state wire labels; use obf-agent-runtime events',
       },
     ],
   },
@@ -2282,22 +2141,22 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub\s+struct\s+SessionStateManager\b/,
         message:
-          'core session state manager path must remain a compatibility facade; use openbitfun-agent-runtime session_state_manager',
+          'core session state manager path must remain a compatibility facade; use obf-agent-runtime session_state_manager',
       },
       {
         regex: /\bDashMap\b/,
         message:
-          'core session state manager path must not own session state storage; use openbitfun-agent-runtime session_state_manager',
+          'core session state manager path must not own session state storage; use obf-agent-runtime session_state_manager',
       },
       {
         regex: /\bAgenticEvent::SessionStateChanged\b/,
         message:
-          'core session state manager path must not emit session-state events directly; use openbitfun-agent-runtime session_state_manager',
+          'core session state manager path must not emit session-state events directly; use obf-agent-runtime session_state_manager',
       },
       {
         regex: /\bimpl\s+SessionStateManager\b/,
         message:
-          'core session state manager path must not reimplement session state transitions; use openbitfun-agent-runtime session_state_manager',
+          'core session state manager path must not reimplement session state transitions; use obf-agent-runtime session_state_manager',
       },
     ],
   },
@@ -2307,62 +2166,62 @@ export const forbiddenContentRules = [
       {
         regex: /\bconst\s+MAX_QUEUE_DEPTH\b/,
         message:
-          'core scheduler must not own dialog queue capacity; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own dialog queue capacity; use obf-agent-runtime scheduler',
       },
       {
         regex: /\bstd::collections::VecDeque\b/,
         message:
-          'core scheduler must not own dialog queue storage; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own dialog queue storage; use obf-agent-runtime scheduler',
       },
       {
         regex: /\bactive_turns:\s*Arc<dashmap::DashMap\b/,
         message:
-          'core scheduler must not own active-turn state maps; use openbitfun-agent-runtime scheduler stores',
+          'core scheduler must not own active-turn state maps; use obf-agent-runtime scheduler stores',
       },
       {
         regex: /\bstruct\s+ActiveTurn\b/,
         message:
-          'core scheduler must not own active-turn facts; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own active-turn facts; use obf-agent-runtime scheduler',
       },
       {
         regex: /\bfn\s+format_agent_session_reply\b/,
         message:
-          'core scheduler must not own agent-session reply text assembly; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own agent-session reply text assembly; use obf-agent-runtime scheduler',
       },
       {
         regex: /automated reply to a previous SessionMessage call/,
         message:
-          'core scheduler must not own agent-session reply reminder text; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own agent-session reply reminder text; use obf-agent-runtime scheduler',
       },
       {
         regex: /RoundInjectionKind::UserSteering/,
         message:
-          'core scheduler must not own steering injection construction; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own steering injection construction; use obf-agent-runtime scheduler',
       },
       {
         regex: /RoundInjectionTarget::ExactTurn/,
         message:
-          'core scheduler must not own steering exact-turn targeting; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own steering exact-turn targeting; use obf-agent-runtime scheduler',
       },
       {
         regex: /RoundInjectionKind::ThreadGoalObjectiveUpdated/,
         message:
-          'core scheduler must not own thread-goal background injection construction; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own thread-goal background injection construction; use obf-agent-runtime scheduler',
       },
       {
         regex: /RoundInjectionKind::BackgroundResult/,
         message:
-          'core scheduler must not own background result injection construction; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own background result injection construction; use obf-agent-runtime scheduler',
       },
       {
         regex: /RoundInjectionTarget::CurrentRunningTurn/,
         message:
-          'core scheduler must not own current-turn background injection targeting; use openbitfun-agent-runtime scheduler',
+          'core scheduler must not own current-turn background injection targeting; use obf-agent-runtime scheduler',
       },
       {
         regex: /\bfn\s+turn_outcome_kind\s*\(/,
         message:
-          'core scheduler must not own turn-outcome event facts; use openbitfun-agent-runtime events',
+          'core scheduler must not own turn-outcome event facts; use obf-agent-runtime events',
       },
     ],
   },
@@ -2530,12 +2389,12 @@ export const forbiddenContentRules = [
       {
         regex: /remote_workspace_git_metadata_unavailable|workspace_unavailable|git_status_unavailable:/,
         message:
-          'core tool context must not own light-checkpoint summary policy; use openbitfun-agent-runtime::checkpoint',
+          'core tool context must not own light-checkpoint summary policy; use obf_agent_runtime::host::checkpoint',
       },
       {
         regex: /format!\(\s*"staged=\{\}, unstaged=\{\}, untracked=\{\}"/,
         message:
-          'core tool context must not own local git dirty-state checkpoint formatting; use openbitfun-agent-runtime::checkpoint',
+          'core tool context must not own local git dirty-state checkpoint formatting; use obf_agent_runtime::host::checkpoint',
       },
     ],
   },
@@ -2545,12 +2404,12 @@ export const forbiddenContentRules = [
       {
         regex: /\bFrontMatterMarkdown\b/,
         message:
-          'core custom subagent facade must not own markdown front-matter IO; use openbitfun-agent-runtime',
+          'core custom subagent facade must not own markdown front-matter IO; use obf-agent-runtime',
       },
       {
         regex: /\bserde_yaml::Mapping\b/,
         message:
-          'core custom subagent facade must not own markdown metadata serialization; use openbitfun-agent-runtime',
+          'core custom subagent facade must not own markdown metadata serialization; use obf-agent-runtime',
       },
     ],
   },
@@ -2560,17 +2419,17 @@ export const forbiddenContentRules = [
       {
         regex: /\bCustomSubagentLoader\b/,
         message:
-          'core custom subagent registry must not restore the old loader owner; use openbitfun-agent-runtime discovery report',
+          'core custom subagent registry must not restore the old loader owner; use obf-agent-runtime discovery report',
       },
       {
         regex: /\bread_dir\b/,
         message:
-          'core custom subagent registry must not own directory scanning; use openbitfun-agent-runtime discovery report',
+          'core custom subagent registry must not own directory scanning; use obf-agent-runtime discovery report',
       },
       {
         regex: /\.extension\(\)\.is_some_and\(\|ext\|\s*ext\s*==\s*"md"\)/,
         message:
-          'core custom subagent registry must not own markdown file discovery; use openbitfun-agent-runtime discovery report',
+          'core custom subagent registry must not own markdown file discovery; use obf-agent-runtime discovery report',
       },
     ],
   },
@@ -2655,7 +2514,7 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub\s+struct\s+SessionRoundInjectionBuffer\b/,
         message:
-          'core round-boundary runtime must not own round injection buffer; use openbitfun-agent-runtime',
+          'core round-boundary runtime must not own round injection buffer; use obf-agent-runtime',
       },
     ],
   },
@@ -2701,39 +2560,22 @@ export const forbiddenContentRules = [
       {
         regex: /\bpub\s+struct\s+ThreadGoalRuntime\b/,
         message:
-          'core goal mode must not own thread goal runtime accounting; use openbitfun-agent-runtime',
+          'core goal mode must not own thread goal runtime accounting; use obf-agent-runtime',
       },
       {
         regex: /\bfn\s+build_thread_goal_continuation_plan\b/,
         message:
-          'core goal mode must not own thread goal continuation planning; use openbitfun-agent-runtime',
+          'core goal mode must not own thread goal continuation planning; use obf-agent-runtime',
       },
       {
         regex: /\bfn\s+goal_tool_response\b/,
         message:
-          'core goal mode must not own thread goal tool response assembly; use openbitfun-agent-runtime',
+          'core goal mode must not own thread goal tool response assembly; use obf-agent-runtime',
       },
       {
         regex: /\bfn\s+billable_tokens_from_counts\b/,
         message:
-          'core goal mode must not own thread goal token accounting policy; use openbitfun-agent-runtime',
-      },
-    ],
-  },
-  {
-    path: 'src/crates/execution/agent-runtime/src/message.rs',
-    patterns: [
-      {
-        regex: /\bstruct\s+CompressionContract\b/,
-        message: 'core message model must not redefine CompressionContract; use openbitfun-runtime-ports',
-      },
-      {
-        regex: /\bstruct\s+CompressionContractItem\b/,
-        message: 'core message model must not redefine CompressionContractItem; use openbitfun-runtime-ports',
-      },
-      {
-        regex: /\bfn\s+render_contract_items\b/,
-        message: 'core message model must not own compression contract rendering; use openbitfun-runtime-ports',
+          'core goal mode must not own thread goal token accounting policy; use obf-agent-runtime',
       },
     ],
   },
@@ -4002,18 +3844,6 @@ export const rustWebUiSourceBoundaryRule = {
         {
           path: 'src/crates/assembly/core/src/agentic/tools/implementations/code_review_tool.rs',
           text: 'target: "pnpm --dir src/web-ui run test:run".to_string(),',
-        },
-        {
-          path: 'src/crates/execution/agent-runtime/src/deep_review/manifest.rs',
-          text: '"changed_files": ["src/web-ui/src/locales/en-US/flow-chat.json"],',
-        },
-        {
-          path: 'src/crates/execution/agent-runtime/src/deep_review/manifest.rs',
-          text: '"file_path": "src/web-ui/src/locales/en-US/flow-chat.json",',
-        },
-        {
-          path: 'src/crates/execution/agent-runtime/src/deep_review/manifest.rs',
-          text: '"src/web-ui/src/locales/en-US/flow-chat.json"',
         },
       ],
       message:
