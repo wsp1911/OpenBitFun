@@ -106,9 +106,9 @@ undocumented_unsafe_blocks = "warn"
 
 # Shared dependency versions to keep all crates aligned
 [workspace.dependencies]
-threadport = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
-threadport-sqlite = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
-threadport-webhooks = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
+threadport = { git = "https://github.com/wsp1911/threadport", rev = "a5dffae75f89b2fb342d668a5cca0ef30f181ae4" }
+threadport-sqlite = { git = "https://github.com/wsp1911/threadport", rev = "a5dffae75f89b2fb342d668a5cca0ef30f181ae4" }
+threadport-webhooks = { git = "https://github.com/wsp1911/threadport", rev = "a5dffae75f89b2fb342d668a5cca0ef30f181ae4" }
 cbc = "0.1"
 superagent-engine = { git = "https://github.com/wsp1911/superagent-engine", rev = "054979d516c791c13ed8e45b159b8d9c3db52bef" }
 superagent-sqlite = { git = "https://github.com/wsp1911/superagent-engine", rev = "054979d516c791c13ed8e45b159b8d9c3db52bef" }

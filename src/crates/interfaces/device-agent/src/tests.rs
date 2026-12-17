@@ -291,7 +291,7 @@ async fn run_webhooks() -> Result<()> {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
     let url = format!("http://{}", listener.local_addr()?);
     let stop = CancellationToken::new();
-    let job = tokio::spawn(service.serve(hooks(captured.clone())?, listener, stop.clone()));
+    let job = tokio::spawn(service.serve(hooks(captured.clone())?, Some(listener), stop.clone()));
     let client = reqwest::Client::new();
     let bad = client
         .post(format!("{url}/hooks/github"))
@@ -815,7 +815,8 @@ fn main_session_survives_grant_changes() -> Result<()> {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let stop = CancellationToken::new();
         {
-            let job = tokio::spawn(service.serve(hooks(captured.clone())?, listener, stop.clone()));
+            let job =
+                tokio::spawn(service.serve(hooks(captured.clone())?, Some(listener), stop.clone()));
             until(|| {
                 captured.replies().len() == 1 && host.snapshot().unwrap().pending_effects.is_empty()
             })
@@ -842,7 +843,8 @@ fn main_session_survives_grant_changes() -> Result<()> {
         service.io.queue.ingest(event("code", "22")).await?;
         let stop = CancellationToken::new();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-        let job = tokio::spawn(service.serve(hooks(captured.clone())?, listener, stop.clone()));
+        let job =
+            tokio::spawn(service.serve(hooks(captured.clone())?, Some(listener), stop.clone()));
         until(|| {
             captured.replies().len() == 2 && host.snapshot().unwrap().pending_effects.is_empty()
         })
@@ -1033,4 +1035,9 @@ fn managed_restart() -> Result<()> {
         shutdown().await;
         Ok(())
     })
+}
+
+#[test]
+fn github_credentials() -> Result<()> {
+    isolated("github_credentials", crate::github::exercise_credentials())
 }

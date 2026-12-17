@@ -1,4 +1,4 @@
-//! One local, authenticated webhook listener and a device-local SuperAgent.
+//! Device-local SuperAgent with polling and optional authenticated webhook intake.
 use anyhow::{anyhow, ensure, Context, Result};
 use async_trait::async_trait;
 use openbitfun_agent::{CancellationToken, ModelProvider};
@@ -17,6 +17,7 @@ use tokio::task::JoinSet;
 use webhooks::Hooks;
 
 mod delivery;
+mod github;
 mod management;
 mod owner;
 pub use management::DeviceAgentRequest;
@@ -134,6 +135,7 @@ async fn intake(queue: Queue, host: InstanceHost, stop: CancellationToken) -> Re
 }
 
 struct Service {
+    github: Option<Arc<github::Connection>>,
     host: InstanceHost,
     io: Arc<operator::LocalIo>,
     sessions: PathBuf,
@@ -180,6 +182,7 @@ impl Service {
         // Finish interrupted outbox handoffs before a sender may claim them.
         while queue.run(store::Bridge::flush).await? {}
         Ok(Self {
+            github: None,
             host,
             io,
             console: console_path.map(|path| (cfg.clone(), path)),
@@ -191,19 +194,24 @@ impl Service {
     async fn serve(
         self,
         hooks: Hooks,
-        listener: tokio::net::TcpListener,
+        listener: Option<tokio::net::TcpListener>,
         stop: CancellationToken,
     ) -> Result<()> {
         let mut jobs = JoinSet::new();
         let queue = self.io.queue.clone();
-        let router = hooks.router(queue.clone());
-        let http_stop = stop.clone();
-        jobs.spawn(async move {
-            axum::serve(listener, router)
-                .with_graceful_shutdown(http_stop.cancelled_owned())
-                .await?;
-            Ok(())
-        });
+        if let Some(gh) = self.github.filter(|gh| gh.polling) {
+            jobs.spawn(gh.run(queue.clone(), stop.clone()));
+        }
+        if let Some(listener) = listener {
+            let router = hooks.router(queue.clone());
+            let http_stop = stop.clone();
+            jobs.spawn(async move {
+                axum::serve(listener, router)
+                    .with_graceful_shutdown(http_stop.cancelled_owned())
+                    .await?;
+                Ok(())
+            });
+        }
         for (id, sender) in hooks.senders {
             jobs.spawn(webhooks::outbound(
                 queue.clone(),
@@ -280,5 +288,5 @@ pub async fn standalone() -> Result<()> {
         listener.local_addr()?,
         service.host.main_workspace().display()
     );
-    service.serve(hooks, listener, stop).await
+    service.serve(hooks, Some(listener), stop).await
 }

@@ -2,7 +2,7 @@
 // holds only the selected target, unsaved edits and transient review state.
 import { cleanup, List, signal, Text, View } from "nsh";
 import { invokeCommand } from "../bridge";
-import { formatCount } from "../format";
+import { formatCount, formatTimestamp } from "../format";
 import { localizeHostError, tr, type MessageKey } from "../i18n";
 import { layout, palette, radii, space, textStyle } from "../theme";
 import { ModalDialog } from "../ui/overlays";
@@ -12,7 +12,16 @@ type Rule = {
   id: string; connection: string; path: string[]; target: string; actors: string[];
   enabled: boolean; reply: boolean; require_addressed: boolean;
 };
+type Verified = {
+  account: { login: string };
+  repositories: Record<string, { full_name: string; push: boolean }>;
+};
+type Github = {
+  source: "agent" | "gh" | "token"; login: string; mode: "poll" | "webhook" | "both";
+  seconds: number; verified?: Verified;
+};
 type Settings = {
+  github: Github;
   version: number; enabled: boolean; paused: boolean; model: string; worker_model: string; workers: number;
   repository: string; project_actors: string; port: number; allow_write: boolean; bindings: Rule[];
 };
@@ -29,6 +38,7 @@ type Review = { ticket: number; revision: number; digest: string; base: string; 
 type Overview = {
   templates: Rule[]; instance: string; instances: string[]; settings: Settings; error?: string; cursor: string; capabilities: { version: number };
   live?: {
+    github?: { state: "starting" | "ready" | "error" | "webhook"; last_success?: number; next?: number; error?: string };
     workspace: string; session: string; revision: number; pending: number; tickets: Task[]; messages: Message[];
     permissions: { permission: string; ticket: number; action: string; resources: unknown; details: unknown }[];
     failed: [number, string][]; channels: { recent_reports: unknown[]; unknown_sends: string[]; uncertain_sessions: string[] };
@@ -47,10 +57,25 @@ const error = signal("");
 const instance = signal("");
 const message = signal("");
 const live = () => overview()?.live;
+const token = signal("");
+const hookSecret = signal("");
+const checked = signal<Verified | null>(null);
+function clearCredentials() {
+  checked.set(null);
+  token.set("");
+  hookSecret.set("");
+}
+function credentials() {
+  return {
+    token: draft()?.github.source === "token" ? token() : "",
+    webhook_secret: draft()?.github.mode !== "poll" ? hookSecret() : "",
+  };
+}
 let sequence = 0;
 
 function close() {
   sequence++;
+  clearCredentials();
   selected.set(null);
   overview.set(null);
   review.set(null);
@@ -66,7 +91,7 @@ function call<T>(request: Intent) {
 function accept(view: Overview, reset: boolean) {
   if (view?.capabilities?.version !== 1) throw new Error(tr("deviceAgent.unsupported"));
   overview.set(view);
-  if (reset) draft.set(view.settings);
+  if (reset) { clearCredentials(); draft.set(view.settings); }
   if (!view.live) tab.set("config");
 }
 async function observe(epoch: number) {
@@ -80,13 +105,19 @@ async function observe(epoch: number) {
     if (epoch === sequence) error.set(localizeHostError(String(e)));
   }
 }
-async function perform(request: Intent, done?: () => void) {
+async function perform(request: Intent, done?: () => void, detected?: (name: string) => void) {
   if (busy() || !selected()) return;
   const epoch = ++sequence;
   busy.set(true);
   error.set("");
   try {
-    if (request.action === "diff") {
+    if (request.action === "check_github") {
+      const result = await call<Verified>(request);
+      if (epoch === sequence && draft() === request.settings) checked.set(result);
+    } else if (request.action === "detect_github") {
+      const result = await call<{ name: string }>(request);
+      if (epoch === sequence) detected?.(result.name);
+    } else if (request.action === "diff") {
       const result = await call<Review>(request);
       if (epoch === sequence) review.set(result);
     } else {
@@ -126,18 +157,32 @@ const secondary = () => textStyle("caption", { color: palette().textSecondary })
 function ChannelRule(props: { rule: Rule }) {
   // Keep partial input such as a trailing comma in the current editor.
   function change(patch: Partial<Rule>) {
+    checked.set(null);
     const form = draft()!;
     draft.set({ ...form, bindings: form.bindings.map(b => b.id === props.rule.id ? { ...b, ...patch } : b) });
   }
   function remove() {
+    checked.set(null);
     const form = draft()!;
     draft.set({ ...form, bindings: form.bindings.filter(b => b.id !== props.rule.id) });
   }
   return <View style={card()}>
     <Text style={textStyle("label", { color: palette().text })}>{props.rule.connection}</Text>
-    <InputBox label={tr(props.rule.connection === "github" ? "deviceAgent.pathGit" : "deviceAgent.pathChat")}
-      value={props.rule.path.join("/")} onChange={value => change({ path: value.split("/") })} accessibilityLabel="agent-rule-path" />
-    <InputBox label={tr("deviceAgent.members")} value={props.rule.actors.join(",")}
+    <If when={props.rule.connection === "github"} else={
+      <InputBox label={tr("deviceAgent.pathChat")} value={props.rule.path.join("/")}
+        onChange={value => change({ path: value.split("/") })} accessibilityLabel="agent-rule-path" />
+    }>
+      <InputBox label={tr("deviceAgent.pathGit")} value={props.rule.path[0] ?? ""} placeholder="owner/repo"
+        onChange={value => change({ path: [value, ...props.rule.path.slice(1)] })} accessibilityLabel="agent-rule-path" />
+      <If when={draft()?.repository}>
+        <Button label={tr("deviceAgent.detect")} size="sm" disabled={busy()} accessibilityLabel="agent-detect"
+          onPress={() => void perform({ action: "detect_github", repository: draft()!.repository }, undefined,
+            name => change({ path: [name, ...props.rule.path.slice(1)] }))} />
+      </If>
+      <InputBox label={tr("deviceAgent.gitScope")} value={props.rule.path.slice(1).join("/")} accessibilityLabel="agent-rule-scope"
+        onChange={value => change({ path: [props.rule.path[0] ?? "", ...(value ? value.split("/") : [])] })} />
+    </If>
+    <InputBox label={tr(props.rule.connection === "github" ? "deviceAgent.logins" : "deviceAgent.members")} value={props.rule.actors.join(",")}
       onChange={value => change({ actors: value.split(",").map(id => id.trim()) })} accessibilityLabel="agent-rule-members" />
     <InputBox label={tr("deviceAgent.target")} value={props.rule.target} onChange={target => change({ target })} />
     <ConfigRow label={tr("deviceAgent.enabled")} divider={false}>
@@ -153,8 +198,46 @@ function ChannelRule(props: { rule: Rule }) {
   </View>;
 }
 
+function GithubForm() {
+  const gh = () => draft()!.github;
+  const verified = () => checked() ?? (draft() === overview()?.settings ? gh().verified : undefined);
+  function edit(patch: Partial<Github>) {
+    checked.set(null);
+    draft.set({ ...draft()!, github: { ...gh(), ...patch, verified: undefined } });
+  }
+  return <View style={card()}>
+    <Text style={textStyle("label", { color: palette().text })}>{tr("deviceAgent.gitAccount")}</Text>
+    <SegmentedTabs size="sm" value={gh().source} options={[
+      { value: "agent", label: "gh-agent" }, { value: "gh", label: "gh" }, { value: "token", label: "Token" },
+    ]} onChange={value => { token.set(""); edit({ source: value as Github["source"], login: "" }); }} />
+    <Text style={secondary()}>{tr(gh().source === "agent" ? "deviceAgent.agentHelp" : gh().source === "gh" ? "deviceAgent.ghHelp" : "deviceAgent.tokenHelp")}</Text>
+    <InputBox label={tr("deviceAgent.login")} value={gh().login} onChange={login => edit({ login })} accessibilityLabel="agent-login" />
+    <If when={gh().source === "token"}>
+      <InputBox masked={true} label="GitHub Token" value={token()} onChange={v => { token.set(v); edit({}); }} />
+    </If>
+    <SegmentedTabs size="sm" value={gh().mode} options={[
+      { value: "poll", label: tr("deviceAgent.poll") }, { value: "webhook", label: "Webhook" }, { value: "both", label: tr("deviceAgent.both") },
+    ]} onChange={value => edit({ mode: value as Github["mode"] })} />
+    <If when={gh().mode !== "webhook"}>
+      <InputBox label={tr("deviceAgent.interval")} value={String(gh().seconds)} onChange={v => edit({ seconds: Number(v) })} />
+    </If>
+    <If when={gh().mode !== "poll"}>
+      <InputBox masked={true} label={tr("deviceAgent.hookSecret")} value={hookSecret()} onChange={v => { hookSecret.set(v); edit({}); }} />
+    </If>
+    <Text style={secondary()}>{tr("deviceAgent.sharedBot")}</Text>
+    <Button label={tr("deviceAgent.check")} disabled={busy()} accessibilityLabel="agent-check"
+      onPress={() => void perform({ action: "check_github", settings: draft(), credentials: credentials() })} />
+    <If when={verified()}>{v => <View style={{ gap: space.sm }}>
+      <Text style={secondary()}>{tr("deviceAgent.verified")} @{v().account.login}</Text>
+      <Each of={Object.values(v().repositories)}>
+        {repo => <Text style={secondary()}>{repo().full_name} · {tr(repo().push ? "deviceAgent.push" : "deviceAgent.noPush")}</Text>}
+      </Each>
+    </View>}</If>
+  </View>;
+}
+
 function SettingsForm() {
-  function edit(patch: Partial<Settings>) { draft.set({ ...draft()!, ...patch }); }
+  function edit(patch: Partial<Settings>) { checked.set(null); draft.set({ ...draft()!, ...patch }); }
   return <View style={{ gap: space.md }}>
     <View style={row}>
       <InputBox label={tr("deviceAgent.instance")} value={instance()} onChange={value => instance.set(value)}
@@ -174,10 +257,10 @@ function SettingsForm() {
     <ConfigRow label={tr("deviceAgent.write")} divider={false}>
       <ToggleSwitch value={draft()!.allow_write} onChange={allow_write => edit({ allow_write })} accessibilityLabel="agent-write" />
     </ConfigRow>
-    <InputBox label={tr("deviceAgent.actors")} value={draft()!.project_actors} placeholder="github:123, feishu:ou_example"
+    <InputBox label={tr("deviceAgent.actors")} value={draft()!.project_actors} placeholder="octocat, feishu:ou_example"
       onChange={project_actors => edit({ project_actors })} />
     <Text style={secondary()}>{tr("deviceAgent.rules")}</Text>
-    <InputBox label={tr("deviceAgent.port")} value={String(draft()!.port)} onChange={value => edit({ port: Number(value) })} />
+
     <Text style={textStyle("label", { color: palette().text })}>{tr("deviceAgent.bindings")}</Text>
     <Each of={draft()?.bindings ?? []} key={rule => rule.id}>
       {rule => <ChannelRule rule={rule()} />}
@@ -191,9 +274,13 @@ function SettingsForm() {
           }} />}
       </Each>
     </View>
+    <If when={draft()?.bindings.some(b => b.connection === "github")}><GithubForm /></If>
+    <If when={draft()?.bindings.some(b => b.connection === "feishu" || draft()!.github.mode !== "poll")}>
+      <InputBox label={tr("deviceAgent.port")} value={String(draft()!.port)} onChange={value => edit({ port: Number(value) })} />
+    </If>
     <View style={row}>
       <Button label={tr("deviceAgent.enable")} variant="primary" disabled={busy() || instance() !== selected()?.instance}
-        accessibilityLabel="agent-save" onPress={() => void perform({ action: "save", settings: draft() }, () => { if (live()) tab.set("main"); })} />
+        accessibilityLabel="agent-save" onPress={() => void perform({ action: "save", settings: draft(), credentials: credentials() }, () => { if (live()) tab.set("main"); })} />
       <If when={overview()?.settings.enabled}>
         <Button label={tr("deviceAgent.disable")} disabled={busy()} onPress={() => void perform({ action: "disable", version: overview()!.settings.version })} />
       </If>
@@ -330,6 +417,12 @@ export function DeviceAgentSheet() {
         <Button size="sm" variant="ghost" label={tr("common.refresh")} disabled={busy()} onPress={() => { review.set(null); void perform({ action: "view" }); }} />
       </View>
       <If when={error() || overview()?.error}>{notice => <InlineBanner tone="danger" message={notice()} />}</If>
+      <If when={live()?.github}>{gh => <View style={{ gap: space.sm }}>
+        <Text style={secondary()}>GitHub · {tr(`deviceAgent.git_${gh().state}` as MessageKey)}
+          {gh().last_success ? ` · ${tr("deviceAgent.last")} ${formatTimestamp(gh().last_success! * 1000)}` : ""}
+          {gh().next ? ` · ${tr("deviceAgent.next")} ${formatTimestamp(gh().next! * 1000)}` : ""}</Text>
+        <If when={gh().error}>{reason => <InlineBanner tone="warning" message={reason()} />}</If>
+      </View>}</If>
       <If when={overview()?.settings.paused}><InlineBanner tone="warning" message={tr("deviceAgent.paused")} /></If>
       <Each of={live()?.permissions ?? []} key={p => p.permission}>
         {p => <View style={card()}>

@@ -10,10 +10,12 @@ description = "Device-local SuperAgent instance with a GitHub and Feishu inbox"
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
+base64.workspace = true
+dirs.workspace = true
 fs2.workspace = true
 openbitfun-core = { path = "../../assembly/core", features = ["project-agent"] }
 openbitfun-agent = { path = "../../assembly/agent", features = ["in-process"] }
-openbitfun-services-core = { path = "../../services/services-core", features = ["tls-provider", "json-io", "process-runtime"] }
+openbitfun-services-core = { path = "../../services/services-core", features = ["tls-provider", "credential-vault", "json-io", "process-runtime"] }
 rusqlite = { workspace = true, features = ["bundled"] }
 serde = { workspace = true, features = ["derive"] }
 serde_json.workspace = true
@@ -27,7 +29,6 @@ uuid.workspace = true
 
 [dev-dependencies]
 aes.workspace = true
-base64.workspace = true
 cbc.workspace = true
 futures.workspace = true
 hex.workspace = true

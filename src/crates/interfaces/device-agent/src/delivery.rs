@@ -1,12 +1,15 @@
 //! The operator approves an immutable tree, parent, repository and ticket
 //! revision. No model tool can create a commit or supply a ref or a PR URL.
 use super::*;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use engine::{Command, Phase};
+use github::Connection;
 use openbitfun_core::service::git::{execute_git_readonly_command as git, snapshot_worktree};
 use openbitfun_services_core::process_manager::create_tokio_command;
 use rusqlite::params;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use threadport_webhooks::github::{Account, Repository};
 
 fn github_slug(remote: &str) -> Option<&str> {
     let path = [
@@ -127,87 +130,151 @@ pub(super) async fn preview(host: &InstanceHost, queue: &Queue, ticket: u64) -> 
     )
 }
 
-async fn api(endpoint: &str, args: &[&str]) -> Result<Value> {
-    let out = tokio::time::timeout(
-        Duration::from_secs(45),
-        create_tokio_command("gh")
-            .args(["api", "--hostname", "github.com", endpoint])
-            .args(args)
-            .env("GH_PROMPT_DISABLED", "1")
-            .stdin(std::process::Stdio::null())
-            .kill_on_drop(true)
-            .output(),
-    )
-    .await??;
-    ensure!(
-        out.status.success(),
-        "GitHub request failed. Check gh authentication, branch and repository permissions"
-    );
-    Ok(serde_json::from_slice(&out.stdout)?)
-}
-
 struct Intent {
     repo: String,
     slug: String,
     branch: String,
     sha: String,
 }
-const FIELDS: &str =
-    "{number,draft,head:{sha:.head.sha,ref:.head.ref,id:.head.repo.id},baseId:.base.repo.id}";
-
 pub(super) async fn publish(
     host: &InstanceHost,
     queue: &Queue,
     ticket: u64,
     revision: u64,
     digest: &str,
+    connection: Option<&Connection>,
 ) -> Result<()> {
-    publish_to(&Github, host, queue, ticket, revision, digest).await
+    let Some(connection) = connection else {
+        anyhow::bail!("GitHub connection required")
+    };
+    publish_to(connection, host, queue, ticket, revision, digest).await
 }
+
 #[async_trait]
 trait Platform: Sync {
-    async fn request(&self, endpoint: &str, args: &[&str]) -> Result<Value>;
+    async fn target(&self, slug: &str, sha: &str) -> Result<(Repository, Account)>;
+    async fn draft(&self, repo: &Repository, head: &str, title: &str) -> Result<Value>;
     async fn push(&self, path: &str, remote: &str, i: &Intent) -> Result<()>;
 }
-struct Github;
-#[async_trait]
-impl Platform for Github {
-    async fn request(&self, endpoint: &str, args: &[&str]) -> Result<Value> {
-        api(endpoint, args).await
-    }
-    async fn push(&self, path: &str, remote: &str, i: &Intent) -> Result<()> {
-        let dest = format!("refs/heads/{}", i.branch);
-        // Empty lease means create-only. Never replace an existing branch.
-        let status = tokio::time::timeout(
-            Duration::from_secs(60),
-            create_tokio_command("git")
-                .current_dir(path)
-                .env("GIT_TERMINAL_PROMPT", "0")
-                .env("GCM_INTERACTIVE", "never")
-                .env("GIT_SSH_COMMAND", "ssh -oBatchMode=yes")
-                .args([
-                    "-c",
-                    "push.followTags=false",
-                    "-c",
-                    "push.recurseSubmodules=no",
-                    "push",
-                    &format!("--force-with-lease={dest}:"),
-                    "--",
-                    remote,
-                    &format!("{}:{dest}", i.sha),
-                ])
-                .stdin(std::process::Stdio::null())
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::null())
-                .kill_on_drop(true)
-                .status(),
-        )
-        .await??;
-        ensure!(status.success(), "push unconfirmed, inspect delivery");
 
-        Ok(())
+#[async_trait]
+impl Platform for Connection {
+    async fn target(&self, slug: &str, sha: &str) -> Result<(Repository, Account)> {
+        let repo = self.repository(slug).await?;
+        ensure!(repo.push, "GitHub account lacks push access");
+        ensure!(
+            self.api.commit_exists(&repo, sha).await?,
+            "base commit unavailable on GitHub"
+        );
+        Ok((repo, self.account.clone()))
+    }
+    async fn draft(&self, repo: &Repository, head: &str, title: &str) -> Result<Value> {
+        ensure!(
+            self.repository(&repo.full_name).await?.id == repo.id,
+            "repository changed"
+        );
+        Ok(self.api.draft(repo, head, title).await?)
+    }
+    async fn push(&self, path: &str, _: &str, i: &Intent) -> Result<()> {
+        ensure!(
+            self.repository(&i.slug).await?.id.to_string() == i.repo,
+            "repository changed"
+        );
+        push(
+            path,
+            &format!("https://github.com/{}.git", i.slug),
+            i,
+            Some(&self.token),
+        )
+        .await
     }
 }
+
+// Never pass the selected account's credentials to the checkout, its hooks,
+// credential helpers, SSH agent, user-configured URL rewrites or command line.
+async fn push(path: &str, remote: &str, i: &Intent, token: Option<&str>) -> Result<()> {
+    let objects = git(
+        path,
+        &[
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-path",
+            "objects",
+        ],
+    )
+    .await?;
+    let scratch = tempfile::tempdir()?;
+    let clean = || {
+        let mut cmd = create_tokio_command("git");
+        cmd.current_dir(scratch.path()).env_clear();
+        for key in [
+            "PATH",
+            "SystemRoot",
+            "TEMP",
+            "TMP",
+            "HTTPS_PROXY",
+            "https_proxy",
+            "NO_PROXY",
+            "no_proxy",
+            "SSL_CERT_FILE",
+        ] {
+            if let Some(value) = std::env::var_os(key) {
+                cmd.env(key, value);
+            }
+        }
+        cmd.env("HOME", scratch.path())
+            .env("USERPROFILE", scratch.path())
+            .env("GIT_CONFIG_NOSYSTEM", "1")
+            .env(
+                "GIT_CONFIG_GLOBAL",
+                if cfg!(windows) { "NUL" } else { "/dev/null" },
+            )
+            .env("GIT_TERMINAL_PROMPT", "0")
+            .env("GCM_INTERACTIVE", "never")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .kill_on_drop(true);
+        cmd
+    };
+    ensure!(
+        clean()
+            .args(["init", "--bare", "--template=", "."])
+            .status()
+            .await?
+            .success(),
+        "cannot prepare isolated Git push"
+    );
+    let mut cmd = clean();
+    cmd.env("GIT_ALTERNATE_OBJECT_DIRECTORIES", objects.trim());
+    if let Some(token) = token {
+        let auth = STANDARD.encode(format!("x-access-token:{}", token.trim()));
+        cmd.env("GIT_CONFIG_COUNT", "1")
+            .env("GIT_CONFIG_KEY_0", "http.https://github.com/.extraHeader")
+            .env("GIT_CONFIG_VALUE_0", format!("Authorization: Basic {auth}"));
+    }
+    let dest = format!("refs/heads/{}", i.branch);
+    let status = tokio::time::timeout(
+        Duration::from_secs(60),
+        cmd.args([
+            "-c",
+            "http.followRedirects=false",
+            "push",
+            &format!("--force-with-lease={dest}:"),
+            "--",
+            remote,
+            &format!("{}:{dest}", i.sha),
+        ])
+        .status(),
+    )
+    .await??;
+    ensure!(
+        status.success(),
+        "push unconfirmed, inspect delivery and account permissions"
+    );
+    Ok(())
+}
+
 async fn publish_to(
     platform: &dyn Platform,
     host: &InstanceHost,
@@ -226,42 +293,35 @@ async fn publish_to(
         "delivery already recorded, check the receipt"
     );
     let slug = github_slug(&r.remote).context("GitHub origin required")?;
-    let endpoint = format!("repos/{slug}");
-    let info = platform
-        .request(&endpoint, &["--jq", "{id,default_branch}"])
-        .await?;
-    let repo = info["id"]
-        .as_u64()
-        .context("missing GitHub repository ID")?
-        .to_string();
-    let base = info["default_branch"]
-        .as_str()
-        .context("missing default branch")?;
-    // Never push local-only ancestor commits the human did not review.
-    let parent = platform
-        .request(
-            &format!("{endpoint}/commits/{}", r.base),
-            &["--jq", "{sha}"],
-        )
-        .await?;
-    ensure!(parent["sha"] == r.base, "base commit unavailable on GitHub");
-    let title = format!("SuperAgent task #{ticket} ({})", host.instance_id());
-    let sha = git(
-        &r.path,
-        &[
-            "-c",
-            "commit.gpgSign=false",
-            "commit-tree",
-            &r.tree,
-            "-p",
-            &r.base,
-            "-m",
-            &title,
-        ],
+    let (repository, bot) = platform.target(slug, &r.base).await?;
+    let repo = repository.id.to_string();
+    let title = format!("SuperAgent task {ticket} ({})", host.instance_id());
+    let email = format!("{}+{}@users.noreply.github.com", bot.id, bot.login);
+    let out = tokio::time::timeout(
+        Duration::from_secs(30),
+        create_tokio_command("git")
+            .current_dir(&r.path)
+            .env("GIT_AUTHOR_NAME", &bot.login)
+            .env("GIT_COMMITTER_NAME", &bot.login)
+            .env("GIT_AUTHOR_EMAIL", &email)
+            .env("GIT_COMMITTER_EMAIL", &email)
+            .stdin(std::process::Stdio::null())
+            .kill_on_drop(true)
+            .args([
+                "-c",
+                "commit.gpgSign=false",
+                "commit-tree",
+                &r.tree,
+                "-p",
+                &r.base,
+                "-m",
+                &title,
+            ])
+            .output(),
     )
-    .await?
-    .trim()
-    .to_owned();
+    .await??;
+    ensure!(out.status.success(), "unable to commit the approved tree");
+    let sha = String::from_utf8(out.stdout)?.trim().to_owned();
     let intent = Intent {
         repo,
         slug: slug.into(),
@@ -299,25 +359,7 @@ async fn publish_to(
         allowed(host, ticket, revision)?,
         "ticket changed after push"
     );
-    let pr = platform
-        .request(
-            &format!("{endpoint}/pulls"),
-            &[
-                "-X",
-                "POST",
-                "-f",
-                &format!("title={title}"),
-                "-f",
-                &format!("base={base}"),
-                "-f",
-                &format!("head={}", i.branch),
-                "-F",
-                "draft=true",
-                "--jq",
-                FIELDS,
-            ],
-        )
-        .await?;
+    let pr = platform.draft(&repository, &i.branch, &title).await?;
     record(host, queue, ticket, revision, i, &pr).await
 }
 
@@ -326,6 +368,7 @@ pub(super) async fn reconcile(
     queue: &Queue,
     ticket: u64,
     revision: u64,
+    connection: &Connection,
 ) -> Result<()> {
     let i = queue
         .run(move |b| {
@@ -343,26 +386,9 @@ pub(super) async fn reconcile(
             )?)
         })
         .await?;
-    let owner = i.slug.split_once('/').context("invalid owner")?.0;
-    let prs = api(
-        &format!("repos/{}/pulls", i.slug),
-        &[
-            "-X",
-            "GET",
-            "-f",
-            "state=all",
-            "-f",
-            &format!("head={owner}:{}", i.branch),
-            "--jq",
-            &format!("map({FIELDS})"),
-        ],
-    )
-    .await?;
-    let [pr] = prs
-        .as_array()
-        .context("invalid GitHub response")?
-        .as_slice()
-    else {
+    let repo = connection.repository(&i.slug).await?;
+    let prs = connection.api.pulls(&repo, &i.branch).await?;
+    let [pr] = prs.as_slice() else {
         anyhow::bail!("no unique matching draft PR, inspect the branch on GitHub")
     };
     record(host, queue, ticket, revision, i, pr).await
@@ -373,8 +399,8 @@ fn verified_number(i: &Intent, pr: &Value) -> Result<u64> {
         pr["draft"] == true
             && pr["head"]["sha"] == i.sha
             && pr["head"]["ref"] == i.branch
-            && pr["head"]["id"] == repo
-            && pr["baseId"] == repo,
+            && pr["head"]["repo"]["id"] == repo
+            && pr["base"]["repo"]["id"] == repo,
         "GitHub draft does not match delivery"
     );
     pr["number"]
@@ -423,28 +449,29 @@ pub(super) async fn exercise(
     struct Fixture(PathBuf);
     #[async_trait]
     impl Platform for Fixture {
-        async fn request(&self, endpoint: &str, args: &[&str]) -> Result<Value> {
-            if endpoint == "repos/fixture/sample" {
-                return Ok(json!({"id":42,"default_branch":"main"}));
-            }
-            if let Some(sha) = endpoint.strip_prefix("repos/fixture/sample/commits/") {
-                return Ok(json!({"sha":sha}));
-            }
-            ensure!(
-                endpoint == "repos/fixture/sample/pulls" && args.contains(&"draft=true"),
-                "expected draft"
-            );
-            let branch = args
-                .iter()
-                .find_map(|s| s.strip_prefix("head="))
-                .context("head")?;
+        async fn target(&self, slug: &str, _: &str) -> Result<(Repository, Account)> {
+            ensure!(slug == "fixture/sample", "unexpected repository");
+            Ok((
+                Repository {
+                    id: 42,
+                    full_name: slug.into(),
+                    push: true,
+                    default_branch: "main".into(),
+                },
+                Account {
+                    id: 999,
+                    login: "bot".into(),
+                },
+            ))
+        }
+        async fn draft(&self, _: &Repository, branch: &str, _: &str) -> Result<Value> {
             let sha = git(
                 self.0.to_str().unwrap(),
                 &["rev-parse", &format!("refs/heads/{branch}")],
             )
             .await?;
             Ok(
-                json!({"number":9,"draft":true,"baseId":42,"head":{"sha":sha.trim(),"ref":branch,"id":42}}),
+                json!({"number":9,"draft":true,"base":{"repo":{"id":42}},"head":{"sha":sha.trim(),"ref":branch,"repo":{"id":42}}}),
             )
         }
         async fn push(&self, path: &str, remote: &str, i: &Intent) -> Result<()> {
@@ -452,7 +479,7 @@ pub(super) async fn exercise(
                 remote == "https://github.com/fixture/sample.git",
                 "unexpected remote"
             );
-            Github.push(path, self.0.to_str().unwrap(), i).await
+            push(path, self.0.to_str().unwrap(), i, None).await
         }
     }
     let fixture = Fixture(dir.join("bare"));
@@ -464,6 +491,15 @@ pub(super) async fn exercise(
             .success(),
         "fixture failed"
     );
+    let (_, tree) = host
+        .verified_worktree(&host.snapshot()?.tickets[0].assignment)
+        .await?;
+    tokio::fs::write(tree.join("new.txt"), "changed").await?;
+    let stale = publish_to(&fixture, host, queue, ticket, revision, digest)
+        .await
+        .unwrap_err();
+    assert!(stale.to_string().contains("current eligible diff"));
+    tokio::fs::write(tree.join("new.txt"), "new file").await?;
     publish_to(&fixture, host, queue, ticket, revision, digest).await?;
     assert!(publish_to(&fixture, host, queue, ticket, revision, digest)
         .await

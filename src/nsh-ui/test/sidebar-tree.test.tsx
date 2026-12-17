@@ -1052,11 +1052,15 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string };
     if (frame.action !== "device_agent_control") return invoke(data);
+    if ((data as { request: { action: string } }).request.action === "check_github") {
+      return { ok: true, value: { account: { login: "bot" }, repositories: { repo: { full_name: "owner/repo", push: true } } } };
+    }
     return { ok: true, value: {
       instance: "default", instances: [], cursor: "initial", capabilities: { version: 1 },
       settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
+        github: { source: "agent", mode: "poll", seconds: 60, login: "" },
         workers: 1, repository: "", project_actors: "", port: 8787, allow_write: false, bindings: [] },
-      templates: [{ connection: "github", path: [], actors: [], enabled: true, reply: false,
+      templates: [{ connection: "github", path: [], actors: [], enabled: true, reply: true,
         require_addressed: false, target: "superagent:default" }],
     } };
   };
@@ -1067,12 +1071,17 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   await app.press("device-agent-dev-b");
   await app.waitFor("agent-add-github");
   await app.press("agent-add-github");
-  await app.type("agent-rule-path", "42/7");
-  await app.type("agent-rule-members", "123,456");
+  await app.type("agent-rule-path", "https://github.com/owner/repo");
+  await app.type("agent-rule-scope", "7");
+  await app.type("agent-rule-members", "alice,bob");
+  await app.type("agent-login", "bot");
+  await app.press("agent-check");
+  await app.waitFor("text:owner/repo · Can push");
   await app.press("agent-save");
   const call = host.fleetCalls.find(c => c.command === "device_agent_control" && (c.args.request as { action: string }).action === "save");
   expect(call?.target).toBe("dev-b");
   const request = call?.args.request as { settings: { bindings: unknown[] } };
-  expect(request.settings.bindings[0]).toMatchObject({ connection: "github", path: ["42", "7"], actors: ["123", "456"], target: "superagent:default", reply: false });
+  expect(request.settings).toMatchObject({ github: { source: "agent", mode: "poll", seconds: 60, login: "bot" } });
+  expect(request.settings.bindings[0]).toMatchObject({ connection: "github", path: ["https://github.com/owner/repo", "7"], actors: ["alice", "bob"], target: "superagent:default", reply: true });
   expect(host.pageHostCalls).toEqual([]);
 });

@@ -28,3 +28,4 @@ CREATE TABLE IF NOT EXISTS deliveries(
     ticket INTEGER NOT NULL, revision INTEGER NOT NULL, digest TEXT NOT NULL UNIQUE,
     repository TEXT NOT NULL, slug TEXT NOT NULL, branch TEXT NOT NULL, sha TEXT NOT NULL, number INTEGER,
     url TEXT, PRIMARY KEY(ticket,revision), UNIQUE(repository,number));
+CREATE TABLE IF NOT EXISTS github_cursors(scope TEXT PRIMARY KEY, cursor TEXT NOT NULL);
