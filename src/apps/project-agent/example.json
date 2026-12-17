@@ -1,23 +1,39 @@
 {
-  "project": "demo",
-  "repository": "/srv/work/demo",
-  "state": "/srv/private/demo-inbox",
+  "instance": "default",
+  "repositories": {
+    "demo": "/srv/work/demo"
+  },
   "port": 8787,
   "model": "primary",
   "policy": {
     "version": 1,
     "workers": 1,
-    "actors": ["github:123456", "feishu:ou_example"],
+    "actors": [
+      "github:123456",
+      "feishu:ou_example"
+    ],
     "allow_write": false,
-    "paused": false
+    "paused": false,
+    "project": {
+      "id": "demo",
+      "actors": [
+        "github:123456",
+        "feishu:ou_example"
+      ],
+      "allow_write": false
+    }
   },
   "bindings": [
     {
       "id": "repository",
       "connection": "github",
-      "path": ["10001"],
-      "target": "project:demo",
-      "actors": ["123456"],
+      "path": [
+        "10001"
+      ],
+      "target": "superagent:default",
+      "actors": [
+        "123456"
+      ],
       "enabled": true,
       "require_addressed": false,
       "reply": true
@@ -25,9 +41,13 @@
     {
       "id": "chat",
       "connection": "feishu",
-      "path": ["oc_example"],
-      "target": "project:demo",
-      "actors": ["ou_example"],
+      "path": [
+        "oc_example"
+      ],
+      "target": "superagent:default",
+      "actors": [
+        "ou_example"
+      ],
       "enabled": true,
       "require_addressed": false,
       "reply": true
@@ -35,9 +55,14 @@
     {
       "id": "discussion",
       "connection": "github",
-      "path": ["10001", "77"],
+      "path": [
+        "10001",
+        "77"
+      ],
       "target": "session:discussion",
-      "actors": ["123456"],
+      "actors": [
+        "123456"
+      ],
       "enabled": true,
       "require_addressed": true,
       "reply": true

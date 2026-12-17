@@ -10452,7 +10452,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superagent-engine"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/superagent-engine?rev=758eefb7bb4adb28f5ec5075666fdc5a0ba6d574#758eefb7bb4adb28f5ec5075666fdc5a0ba6d574"
+source = "git+https://github.com/wsp1911/superagent-engine?rev=054979d516c791c13ed8e45b159b8d9c3db52bef#054979d516c791c13ed8e45b159b8d9c3db52bef"
 dependencies = [
  "schemars 1.2.2",
  "serde",
@@ -10463,7 +10463,7 @@ dependencies = [
 [[package]]
 name = "superagent-sqlite"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/superagent-engine?rev=758eefb7bb4adb28f5ec5075666fdc5a0ba6d574#758eefb7bb4adb28f5ec5075666fdc5a0ba6d574"
+source = "git+https://github.com/wsp1911/superagent-engine?rev=054979d516c791c13ed8e45b159b8d9c3db52bef#054979d516c791c13ed8e45b159b8d9c3db52bef"
 dependencies = [
  "rusqlite",
  "serde_json",

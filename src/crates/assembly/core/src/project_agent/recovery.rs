@@ -18,7 +18,7 @@ pub(super) struct Launch {
     pub through: u64,
 }
 
-impl ProjectHost {
+impl InstanceHost {
     pub(super) fn launch_path(&self, id: Id) -> PathBuf {
         self.0.root.join(format!("turn-{id}.json"))
     }
@@ -30,7 +30,7 @@ impl ProjectHost {
             ensure!(l.version == 1 && l.operation == id, "invalid launch record");
             if let Some(r) = &l.run {
                 ensure!(
-                    r.project == self.0.binding.project && r.session == l.session && r.turn == id,
+                    r.instance == self.instance_id() && r.session == l.session && r.turn == id,
                     "invalid worker identity"
                 );
                 let (res, path) = self
@@ -43,7 +43,7 @@ impl ProjectHost {
                 );
             } else {
                 ensure!(
-                    l.session == self.main_session() && l.workspace == self.0.root.join("main"),
+                    l.session == self.main_session() && l.workspace == self.main_workspace(),
                     "main session mismatch"
                 );
             }

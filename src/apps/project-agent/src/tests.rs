@@ -57,12 +57,17 @@ fn config(dir: &TempDir) -> Result<Config> {
         );
     }
     Ok(Config {
-        repository: repo,
-        project: "demo".into(),
+        repositories: BTreeMap::from([("demo".into(), repo)]),
+        instance: "default".into(),
         model: "primary".into(),
-        state: dir.path().join("state"),
+        state_root: Some(dir.path().join("state")),
         port: 0,
         policy: Policy {
+            project: Some(engine::ProjectGrant {
+                id: "demo".into(),
+                actors: vec!["github:8".into(), "feishu:8".into()],
+                allow_write: false,
+            }),
             version: 1,
             workers: 1,
             actors: vec!["github:8".into(), "feishu:8".into()],
@@ -70,8 +75,8 @@ fn config(dir: &TempDir) -> Result<Config> {
             paused: false,
         },
         bindings: vec![
-            binding("repo", "github", &["42"], "project:demo"),
-            binding("chat", "feishu", &["room"], "project:demo"),
+            binding("repo", "github", &["42"], "superagent:default"),
+            binding("chat", "feishu", &["room"], "superagent:default"),
             binding("specific", "github", &["42", "77"], "session:ordinary"),
         ],
     })
@@ -441,7 +446,7 @@ async fn interrupt(service: &Service, event: threadport::Event, complete: bool) 
 fn claim(delivery: String) -> engine::Claim {
     engine::Claim {
         lease: engine::Lease {
-            project: "demo".into(),
+            instance: "default".into(),
             owner: "operator".into(),
             epoch: 1,
             effect: 77,
@@ -650,8 +655,8 @@ fn reload_stops_active_worker_and_preserves_narrow_deny() -> Result<()> {
             let mut cfg = config(&dir)?;
             let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("example.json");
             let mut definition = serde_json::from_slice::<Value>(&std::fs::read(example)?)?;
-            definition["repository"] = json!(cfg.repository);
-            definition["state"] = json!(cfg.state);
+            definition["repositories"] = json!(cfg.repositories);
+            definition["state_root"] = json!(cfg.state_root);
             definition["policy"] = json!(cfg.policy);
             definition["bindings"] = json!(cfg.bindings);
             let path = dir.path().join("inbox.json");
@@ -741,4 +746,171 @@ fn follow_up_and_stop_fence_queued_reviews() -> Result<()> {
         job.await??;
         Ok(())
     })
+}
+
+#[test]
+fn main_session_survives_grant_changes() -> Result<()> {
+    isolated("main_session_survives_grant_changes", async {
+        let dir = tempfile::tempdir()?;
+        let cfg = config(&dir)?;
+        let mut standalone = cfg.clone();
+        standalone.repositories.clear();
+        standalone.policy.project = None;
+        standalone.state_root = None;
+        let service = reopen(&standalone).await?;
+        let session = service.host.main_session().to_owned();
+        let workspace = service.host.main_workspace();
+        assert!(workspace.is_dir());
+        assert!(workspace.ends_with("superagents/default/workspace"));
+        let host = service.host.clone();
+        let channel = threadport::Event {
+            connection: "feishu".into(),
+            path: vec!["room".into(), "topic".into()],
+            ..event("chat", "1")
+        };
+        service.io.queue.ingest(channel).await?;
+        let captured = Arc::new(Capture::default());
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let stop = CancellationToken::new();
+        {
+            let job = tokio::spawn(service.serve(hooks(captured.clone())?, listener, stop.clone()));
+            until(|| {
+                captured.replies().len() == 1 && host.snapshot().unwrap().pending_effects.is_empty()
+            })
+            .await;
+            assert_eq!(captured.replies()[0].text, "chat answer");
+            assert!(host.snapshot()?.tickets.is_empty());
+            stop.cancel();
+            job.await??;
+        }
+        drop(host);
+        let mut bound = cfg.clone();
+        bound.state_root = None;
+        assert!(
+            reopen(&bound).await.is_err(),
+            "grant requires a policy version increase"
+        );
+        bound.policy.version = 2;
+        let model = Arc::new(Script::default());
+        model.resume.notify_one();
+        let service = Service::open(&bound, model, None, vec![]).await?;
+        assert_eq!(service.host.main_session(), session);
+        assert_eq!(service.host.main_workspace(), workspace);
+        let host = service.host.clone();
+        service.io.queue.ingest(event("code", "22")).await?;
+        let stop = CancellationToken::new();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let job = tokio::spawn(service.serve(hooks(captured.clone())?, listener, stop.clone()));
+        until(|| {
+            captured.replies().len() == 2 && host.snapshot().unwrap().pending_effects.is_empty()
+        })
+        .await;
+        let snapshot = host.snapshot()?;
+        assert_eq!(snapshot.instance, "default");
+        let assignment = &snapshot.tickets[0].assignment;
+        assert_eq!(assignment.project, "demo");
+        let worker = host.attempts(assignment.ticket)?[0]
+            .resources
+            .clone()
+            .unwrap();
+        assert_ne!(session, worker.session);
+        assert_ne!(Path::new(worker.workspace.as_ref().unwrap()), workspace);
+        stop.cancel();
+        job.await??;
+        drop(host);
+        standalone.policy.version = 3;
+        let detached = reopen(&standalone).await?;
+        assert_eq!(detached.host.main_session(), session);
+        assert_eq!(detached.host.snapshot()?.tickets[0].phase, Phase::Stopped);
+        Ok(())
+    })
+}
+
+#[test]
+fn same_repository_has_independent_instances() -> Result<()> {
+    isolated("same_repository_has_independent_instances", async {
+        let dir = tempfile::tempdir()?;
+        let cfg = config(&dir)?;
+        let first = reopen(&cfg).await?;
+        let mut second_cfg = cfg.clone();
+        second_cfg.instance = "review".into();
+        for binding in &mut second_cfg.bindings {
+            if binding.target == "superagent:default" {
+                binding.target = "superagent:review".into();
+            }
+        }
+        let second = reopen(&second_cfg).await?;
+        assert_ne!(first.host.main_session(), second.host.main_session());
+        assert_ne!(first.host.main_workspace(), second.host.main_workspace());
+        let a = first.io.queue.ingest(event("input", "1")).await?;
+        let b = second.io.queue.ingest(event("input", "1")).await?;
+        assert!(!a.duplicate && !b.duplicate);
+        assert_ne!(a.id, b.id);
+        first.io.queue.accept_one(&first.host).await?;
+        assert_eq!(first.host.snapshot()?.pending_effects.len(), 1);
+        assert!(second.host.snapshot()?.pending_effects.is_empty());
+        assert!(second
+            .io
+            .queue
+            .run(move |bridge| bridge.observe_reply(&claim(a.id)))
+            .await
+            .is_err());
+        let mut invalid = cfg.clone();
+        invalid.instance = "../default".into();
+        assert!(reopen(&invalid).await.is_err());
+        invalid.instance = "third".into();
+        invalid
+            .repositories
+            .insert("extra".into(), dir.path().join("repo"));
+        assert!(reopen(&invalid).await.is_err());
+        drop(first);
+        let other = tempfile::tempdir()?;
+        invalid = cfg.clone();
+        invalid.repositories = config(&other)?.repositories;
+        assert!(
+            reopen(&invalid).await.is_err(),
+            "project IDs cannot redirect history to another checkout"
+        );
+        assert!(reopen(&cfg).await.is_ok());
+        Ok(())
+    })
+}
+
+#[test]
+fn inbox_cannot_redirect_queued_work_to_a_new_project() -> Result<()> {
+    isolated(
+        "inbox_cannot_redirect_queued_work_to_a_new_project",
+        async {
+            let dir = tempfile::tempdir()?;
+            let mut cfg = config(&dir)?;
+            let first = reopen(&cfg).await?;
+            let main = first.host.main_session().to_owned();
+            let queued = first.io.queue.ingest(event("old", "1")).await?.id;
+            let chat = first.io.queue.ingest(event("chat", "77")).await?.id;
+            drop(first);
+            let other = tempfile::tempdir()?;
+            cfg.policy.version += 1;
+            cfg.policy.project.as_mut().unwrap().id = "other".into();
+            let repo = config(&other)?.repositories.remove("demo").unwrap();
+            cfg.repositories = BTreeMap::from([("other".into(), repo)]);
+            let next = reopen(&cfg).await?;
+            assert_eq!(next.host.main_session(), main);
+            let q = &next.io.queue;
+            assert!(q.accept_one(&next.host).await?);
+            assert!(!q.accept_one(&next.host).await?);
+            assert!(next.host.snapshot()?.pending_effects.is_empty());
+            q.run(move |b| {
+                assert!(b.queue.delivery_status(&queued)?.revoked);
+                assert_eq!(b.claim_ordinary()?.unwrap().0, chat);
+                Ok(())
+            })
+            .await?;
+            assert!(q.ingest(event("old", "1")).await?.duplicate);
+            assert!(!q.accept_one(&next.host).await?);
+            q.ingest(event("new", "2")).await?;
+            assert!(q.accept_one(&next.host).await?);
+            assert_eq!(next.host.snapshot()?.pending_effects.len(), 1);
+            Ok(())
+        },
+    )
 }

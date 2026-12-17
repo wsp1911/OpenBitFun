@@ -108,8 +108,8 @@ threadport = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836
 threadport-sqlite = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
 threadport-webhooks = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
 cbc = "0.1"
-superagent-engine = { git = "https://github.com/wsp1911/superagent-engine", rev = "758eefb7bb4adb28f5ec5075666fdc5a0ba6d574" }
-superagent-sqlite = { git = "https://github.com/wsp1911/superagent-engine", rev = "758eefb7bb4adb28f5ec5075666fdc5a0ba6d574" }
+superagent-engine = { git = "https://github.com/wsp1911/superagent-engine", rev = "054979d516c791c13ed8e45b159b8d9c3db52bef" }
+superagent-sqlite = { git = "https://github.com/wsp1911/superagent-engine", rev = "054979d516c791c13ed8e45b159b8d9c3db52bef" }
 obf-agent-core = { path = "third_party/agent-sdk/src/crates/core", default-features = false }
 obf-agent-providers = { path = "third_party/agent-sdk/src/crates/providers", default-features = false }
 obf-agent-runtime = { path = "third_party/agent-sdk/src/crates/runtime", default-features = false }

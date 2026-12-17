@@ -20,7 +20,7 @@ impl Io {
     }
 }
 #[async_trait::async_trait]
-impl ProjectIo for Io {
+impl InstanceIo for Io {
     async fn approve_file(&self, _run: &Run, req: &PermissionRequest) -> bool {
         self.approved.fetch_add(1, Ordering::SeqCst);
         match req.action.as_str() {
@@ -195,12 +195,17 @@ fn fixture() -> Result<TempDir> {
     Ok(dir)
 }
 
-async fn open(dir: &TempDir, model: Arc<dyn ModelProvider>, io: Arc<Io>) -> Result<ProjectHost> {
-    ProjectHost::open_local(
+async fn open(dir: &TempDir, model: Arc<dyn ModelProvider>, io: Arc<Io>) -> Result<InstanceHost> {
+    InstanceHost::open_local(
         &dir.path().join("state"),
-        &dir.path().join("repo"),
-        "fixture",
+        "local-agent",
+        &BTreeMap::from([("sample".into(), dir.path().join("repo"))]),
         Policy {
+            project: Some(engine::ProjectGrant {
+                id: "sample".into(),
+                actors: vec!["fixture".into()],
+                allow_write: true,
+            }),
             version: 1,
             actors: vec!["fixture".into()],
             workers: 1,
@@ -212,7 +217,7 @@ async fn open(dir: &TempDir, model: Arc<dyn ModelProvider>, io: Arc<Io>) -> Resu
     )
     .await
 }
-fn input(host: &ProjectHost, id: &str, thread: &str) -> Result<()> {
+fn input(host: &InstanceHost, id: &str, thread: &str) -> Result<()> {
     host.submit(&format!("receive-{id}"),Command::Receive(Incoming{delivery:id.into(),thread:thread.into(),actor:"fixture".into(),
         addressed:true,can_reply:true,text:"Please delegate this as a write assignment. Change sample.txt to contain only the word edited using the Write tool. Read the result, then report ready with evidence.".into()}))?;
     host.submit(
@@ -223,7 +228,7 @@ fn input(host: &ProjectHost, id: &str, thread: &str) -> Result<()> {
     )?;
     Ok(())
 }
-async fn until(host: &ProjectHost, condition: impl Fn(&Snapshot) -> bool) -> Result<()> {
+async fn until(host: &InstanceHost, condition: impl Fn(&Snapshot) -> bool) -> Result<()> {
     loop {
         let s = host.snapshot()?;
         ensure!(
@@ -238,7 +243,7 @@ async fn until(host: &ProjectHost, condition: impl Fn(&Snapshot) -> bool) -> Res
     }
 }
 async fn drive(
-    host: &ProjectHost,
+    host: &InstanceHost,
     scenario: impl std::future::Future<Output = Result<()>>,
 ) -> Result<()> {
     let stop = CancellationToken::new();
@@ -409,7 +414,7 @@ fn recover_native_settlement() -> Result<()> {
             let script = Arc::new(Script::default());
             let io = Io::new();
             let host = open(&dir, script.clone(), io.clone()).await?;
-            let db = dir.path().join("state/project.sqlite");
+            let db = dir.path().join("state/instance.sqlite");
             let saved = dir.path().join("before-report.sqlite");
             input(&host, "D1", "issue")?;
             drive(&host, async {

@@ -33,7 +33,7 @@ fn receipt(id: &str) -> String {
 }
 
 impl Queue {
-    pub(crate) fn open(root: &Path, project: &str) -> Result<Self> {
+    pub(crate) fn open(root: &Path, instance: &str) -> Result<Self> {
         let owner = std::fs::OpenOptions::new()
             .create(true)
             .truncate(false)
@@ -47,7 +47,7 @@ impl Queue {
             journal_path.exists() == queue_path.exists(),
             "incomplete channel state"
         );
-        let initialized = root.join("project").exists();
+        let initialized = root.join("binding.json").exists();
         if initialized || journal_path.exists() {
             ensure!(
                 journal_path.metadata()?.len() > 0 && queue_path.metadata()?.len() > 0,
@@ -57,7 +57,7 @@ impl Queue {
         let queue = Store::open(queue_path)?;
         let journal = Connection::open(journal_path)?;
         journal.execute_batch(include_str!("handoffs.sql"))?;
-        let target = format!("project:{project}");
+        let target = format!("superagent:{instance}");
         journal.execute(
             "INSERT OR IGNORE INTO owner(id,target) VALUES(1,?)",
             [&target],
@@ -66,15 +66,15 @@ impl Queue {
             journal.query_row("SELECT target FROM owner WHERE id=1", [], |r| r.get(0))?;
         ensure!(
             previous == target,
-            "channel database belongs to a different project"
+            "channel database belongs to a different instance"
         );
         if !initialized {
             let active: bool = journal.query_row(
-                "SELECT EXISTS(SELECT 1 FROM project_inputs) OR EXISTS(SELECT 1 FROM ordinary)",
+                "SELECT EXISTS(SELECT 1 FROM agent_inputs) OR EXISTS(SELECT 1 FROM ordinary)",
                 [],
                 |r| r.get(0),
             )?;
-            ensure!(!active, "missing project state");
+            ensure!(!active, "missing instance state");
         }
         journal.execute(
             "UPDATE ordinary SET state='uncertain' WHERE state='running'",
@@ -103,18 +103,18 @@ impl Queue {
     pub(crate) async fn ingest(&self, event: Event) -> Result<Admission> {
         self.run(move |b| Ok(b.queue.ingest(&event)?)).await
     }
-    pub(crate) async fn configure(&self, host: &ProjectHost, rules: Vec<Binding>) -> Result<()> {
+    pub(crate) async fn configure(&self, host: &InstanceHost, rules: Vec<Binding>) -> Result<()> {
         let host = host.clone();
-        self.run(move |b| b.configure(&host, &rules)).await
+        self.run(move |b| b.configure(&host, rules)).await
     }
-    pub(crate) async fn accept_one(&self, host: &ProjectHost) -> Result<bool> {
+    pub(crate) async fn accept_one(&self, host: &InstanceHost) -> Result<bool> {
         let host = host.clone();
         self.run(move |b| b.accept_one(&host)).await
     }
 }
 
 impl Bridge {
-    fn accept_one(&mut self, host: &ProjectHost) -> Result<bool> {
+    fn accept_one(&mut self, host: &InstanceHost) -> Result<bool> {
         let Some(work) = self.queue.claim(now(), 30)? else {
             return Ok(false);
         };
@@ -123,7 +123,7 @@ impl Bridge {
                 match error.downcast_ref::<engine::Error>() {
                     Some(engine::Error::Forbidden | engine::Error::Invalid(_)) => {
                         self.queue.fail(&work, now())?;
-                        eprintln!("Project rejected delivery {}", work.id);
+                        eprintln!("Instance rejected delivery {}", work.id);
                         return Ok(true);
                     }
                     _ => return Err(error),
@@ -148,13 +148,13 @@ impl Bridge {
         Ok(true)
     }
 
-    pub(crate) fn stage(&mut self, host: &ProjectHost, w: &Work) -> Result<()> {
+    pub(crate) fn stage(&mut self, host: &InstanceHost, w: &Work) -> Result<()> {
         ensure!(w.target == self.target, "delivery target mismatch");
         let e = &w.event;
         let actor = format!("{}:{}", e.connection, e.actor);
         // An idempotent Receive can replay its old receipt even after revocation.
         let withdrawn: bool = self.journal.query_row(
-            "SELECT EXISTS(SELECT 1 FROM project_inputs WHERE delivery=? AND revoked=1)",
+            "SELECT EXISTS(SELECT 1 FROM agent_inputs WHERE delivery=? AND revoked=1)",
             [&w.id],
             |r| r.get(0),
         )?;
@@ -170,15 +170,15 @@ impl Bridge {
             can_reply: w.can_reply,
         };
         let ack = host.submit(&format!("stage/{}", w.id), Command::Receive(request))?;
-        ensure!(ack == Receipt::Staged, "unexpected project receipt");
+        ensure!(ack == Receipt::Staged, "unexpected instance receipt");
         self.journal.execute(
-            "INSERT OR IGNORE INTO project_inputs(delivery,actor,can_reply) VALUES(?,?,?)",
+            "INSERT OR IGNORE INTO agent_inputs(delivery,actor,can_reply) VALUES(?,?,?)",
             params![w.id, actor, w.can_reply],
         )?;
         Ok(())
     }
 
-    fn sync(&self, host: &ProjectHost, id: &str) -> Result<()> {
+    fn sync(&self, host: &InstanceHost, id: &str) -> Result<()> {
         let status = self.queue.delivery_status(id)?;
         if status.revoked || status.state == "failed" {
             host.submit(
@@ -188,7 +188,7 @@ impl Bridge {
                 },
             )?;
             self.journal
-                .execute("UPDATE project_inputs SET revoked=1 WHERE delivery=?", [id])?;
+                .execute("UPDATE agent_inputs SET revoked=1 WHERE delivery=?", [id])?;
         } else if status.state == "done" {
             ensure!(
                 status.receipt == Some(receipt(id)),
@@ -230,13 +230,18 @@ impl Bridge {
         tx.commit()?;
         Ok(())
     }
-    fn configure(&mut self, host: &ProjectHost, rules: &[Binding]) -> Result<()> {
+    fn configure(&mut self, host: &InstanceHost, mut rules: Vec<Binding>) -> Result<()> {
         let snapshot = host.snapshot()?;
         ensure!(
-            format!("project:{}", snapshot.project) == self.target,
-            "project mismatch"
+            format!("superagent:{}", snapshot.instance) == self.target,
+            "instance mismatch"
         );
-        for rule in rules {
+        let mut names = std::collections::HashSet::new();
+        for rule in &mut rules {
+            ensure!(
+                !rule.id.trim().is_empty() && names.insert(rule.id.clone()),
+                "expected unique nonempty binding IDs"
+            );
             ensure!(
                 matches!(rule.connection.as_str(), "github" | "feishu"),
                 "unsupported connection"
@@ -249,8 +254,18 @@ impl Bridge {
                         .is_some_and(|s| !s.trim().is_empty()),
                 "unrecognized target"
             );
+            // A webhook can already be durable in Threadport without having
+            // reached Engine::Receive. Include the execution resource in the
+            // internal binding identity so a change fences those inputs too.
+            let project = snapshot
+                .policy
+                .project
+                .as_ref()
+                .filter(|_| rule.target == self.target)
+                .map(|grant| &grant.id);
+            rule.id = serde_json::to_string(&(&rule.id, project))?;
         }
-        self.queue.configure(rules)?;
+        self.queue.configure(&rules)?;
         // A process may have died before recording the staged id, or between
         // complete and confirm. Reconcile before allowing any new native turn.
         for id in snapshot.staged {
@@ -258,15 +273,13 @@ impl Bridge {
         }
         let tracked = self
             .journal
-            .prepare("SELECT delivery,actor FROM project_inputs WHERE revoked=0")?
+            .prepare("SELECT delivery,actor FROM agent_inputs WHERE revoked=0")?
             .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         for (id, actor) in tracked {
             if !snapshot.policy.actors.contains(&actor) {
-                self.journal.execute(
-                    "UPDATE project_inputs SET revoked=1 WHERE delivery=?",
-                    [&id],
-                )?;
+                self.journal
+                    .execute("UPDATE agent_inputs SET revoked=1 WHERE delivery=?", [&id])?;
             } else if self.queue.delivery_status(&id)?.revoked {
                 self.sync(host, &id)?;
             }
@@ -278,7 +291,7 @@ impl Bridge {
     fn allowed(&self, delivery: &str) -> Result<bool> {
         let admitted = self.queue.delivery_status(delivery)?;
         let revoked: bool = self.journal.query_row(
-            "SELECT EXISTS(SELECT 1 FROM project_inputs WHERE delivery=? AND revoked=1)",
+            "SELECT EXISTS(SELECT 1 FROM agent_inputs WHERE delivery=? AND revoked=1)",
             [delivery],
             |r| r.get(0),
         )?;
@@ -301,13 +314,13 @@ impl Bridge {
         };
         let key = format!("effect/{}", c.lease.effect);
         ensure!(
-            format!("project:{}", c.lease.project) == self.target,
-            "reply project mismatch"
+            format!("superagent:{}", c.lease.instance) == self.target,
+            "reply instance mismatch"
         );
         let can_reply: bool = self
             .journal
             .query_row(
-                "SELECT can_reply FROM project_inputs WHERE delivery=?",
+                "SELECT can_reply FROM agent_inputs WHERE delivery=?",
                 [delivery],
                 |r| r.get(0),
             )
@@ -470,7 +483,7 @@ impl Bridge {
     pub(crate) fn claim_send(
         &mut self,
         connection: &str,
-        host: &ProjectHost,
+        host: &InstanceHost,
     ) -> Result<Option<threadport_sqlite::Dispatch>> {
         let Some(d) = self.queue.claim_send(connection, now(), 90)? else {
             return Ok(None);
