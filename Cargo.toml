@@ -104,6 +104,8 @@ undocumented_unsafe_blocks = "warn"
 
 # Shared dependency versions to keep all crates aligned
 [workspace.dependencies]
+superagent-engine = { git = "https://github.com/wsp1911/superagent-engine", rev = "758eefb7bb4adb28f5ec5075666fdc5a0ba6d574" }
+superagent-sqlite = { git = "https://github.com/wsp1911/superagent-engine", rev = "758eefb7bb4adb28f5ec5075666fdc5a0ba6d574" }
 obf-agent-core = { path = "third_party/agent-sdk/src/crates/core", default-features = false }
 obf-agent-providers = { path = "third_party/agent-sdk/src/crates/providers", default-features = false }
 obf-agent-runtime = { path = "third_party/agent-sdk/src/crates/runtime", default-features = false }
@@ -121,6 +123,7 @@ futures-util = "0.3.31"
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
 jsonschema = { version = "0.64", default-features = false }
+schemars = { version = "1.2.2", default-features = false, features = ["std"] }
 serde_json = "1.0"
 jsonrepair-rs = { version = "0.2.7", default-features = false }
 serde_yaml = "0.9"

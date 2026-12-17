@@ -220,6 +220,7 @@ const CORE_TOKIO_FEATURES = new Map([
   ['browser-control', ['net', 'rt', 'time']],
 ]);
 const CORE_TOKIO_AGGREGATES = new Set([
+  'project-agent',
   // PTC composes the Agent Runtime baseline and the service-owned Node runtime.
   'ptc-runtime',
   'external-sources',

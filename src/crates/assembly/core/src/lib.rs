@@ -61,6 +61,8 @@ mod product_assembly_tests;
 pub(crate) mod product_domain_runtime;
 #[cfg(feature = "agent-runtime")]
 pub mod product_runtime;
+#[cfg(feature = "project-agent")]
+pub mod project_agent;
 #[cfg(feature = "agent-runtime")]
 pub mod runtime_ownership;
 #[cfg(all(test, feature = "agent-runtime"))]
