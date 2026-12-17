@@ -21,6 +21,7 @@ pub mod config_api;
 pub mod context_upload_api;
 pub mod cron_api;
 pub mod custom_agent_api;
+pub mod device_agent_api;
 pub mod diff_api;
 pub mod dispatch_api;
 pub(crate) mod dispatch_host;

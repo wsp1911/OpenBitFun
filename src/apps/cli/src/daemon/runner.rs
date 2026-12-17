@@ -82,6 +82,7 @@ pub(crate) async fn run_daemon() -> Result<()> {
     // attached controllers see fresh config without reconnecting.
 
     pid::write_pid_file()?;
+    openbitfun_device_agent::boot();
     tracing::info!("openbitfun daemon running (pid {})", std::process::id());
 
     let mut management_task = tokio::spawn(management.run(remote.clone()));
@@ -125,6 +126,7 @@ pub(crate) async fn run_daemon() -> Result<()> {
         }
     }
 
+    openbitfun_device_agent::shutdown().await;
     reconnect_task.abort();
     management_task.abort();
     remote.shutdown().await;

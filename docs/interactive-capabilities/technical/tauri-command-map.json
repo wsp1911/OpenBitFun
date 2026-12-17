@@ -1,11 +1,11 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "fd78bf068ce3adff9e38e7a1d453cc590de54b2959dde2e5e49a2db9b653b27b",
-  "commandCount": 772,
+  "catalogDigest": "d83247958057772be755a6bd3801e03584dc53d6edc9b7ee7f7916e4061b2cbf",
+  "commandCount": 773,
   "coverage": {
-    "commandCount": 772,
-    "documentedCommandCount": 677,
+    "commandCount": 773,
+    "documentedCommandCount": 678,
     "implementationCommandCount": 95,
     "implementationDigest": "298ff97393760cfc4804040fb814b52e55df73729c97fd47a3a039ef6b531c84"
   },
@@ -2294,6 +2294,22 @@
       "rustPath": "external_control::desktop_external_control",
       "sourceFile": "src/apps/desktop/src/external_control.rs",
       "signature": "fn desktop_external_control( app: HostHandle, request: ControllerSettingsRequest, ) -> Result<Value, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "device_agent_control",
+      "moduleId": "device_agent",
+      "capabilityId": "feature.agents",
+      "capabilityIds": [
+        "feature.agents"
+      ],
+      "documentedItemIds": [
+        "feature.agents:device-agent"
+      ],
+      "visibility": "documented",
+      "rustPath": "api::device_agent_api::device_agent_control",
+      "sourceFile": "src/apps/desktop/src/api/device_agent_api.rs",
+      "signature": "fn device_agent_control( request: DeviceAgentRequest, ) -> Result<serde_json::Value, String>",
       "remoteWorkspacePolicy": "WorkspaceAgnostic"
     },
     {
