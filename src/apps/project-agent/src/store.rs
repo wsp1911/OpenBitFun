@@ -1,0 +1,566 @@
+//! Threadport owns routing, source addresses and platform receipts. This journal
+//! stores only the handoffs between two independently durable owners.
+use super::*;
+use engine::{Claim, Command, Effect, Incoming, Mode, Outcome, Receipt};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::sync::Mutex;
+use threadport::{Binding, Event};
+use threadport_sqlite::{Admission, Store, Work};
+
+#[derive(Clone)]
+pub(crate) struct Queue(Arc<Mutex<Bridge>>);
+
+pub(crate) struct Bridge {
+    pub queue: Store,
+    journal: Connection,
+    target: String,
+    _owner: std::fs::File,
+}
+
+pub(crate) fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_secs() as i64
+}
+
+pub(crate) fn thread(connection: &str, path: &[String]) -> Result<String> {
+    Ok(serde_json::to_string(&(connection, path))?)
+}
+
+fn receipt(id: &str) -> String {
+    format!("accepted/{id}")
+}
+
+impl Queue {
+    pub(crate) fn open(root: &Path, project: &str) -> Result<Self> {
+        let owner = std::fs::OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .read(true)
+            .write(true)
+            .open(root.join("channels.lock"))?;
+        fs2::FileExt::try_lock_exclusive(&owner).context("channel host already running")?;
+        let journal_path = root.join("handoffs.sqlite");
+        let queue_path = root.join("threadport.sqlite");
+        ensure!(
+            journal_path.exists() == queue_path.exists(),
+            "incomplete channel state"
+        );
+        let initialized = root.join("project").exists();
+        if initialized || journal_path.exists() {
+            ensure!(
+                journal_path.metadata()?.len() > 0 && queue_path.metadata()?.len() > 0,
+                "missing channel state"
+            );
+        }
+        let queue = Store::open(queue_path)?;
+        let journal = Connection::open(journal_path)?;
+        journal.execute_batch(include_str!("handoffs.sql"))?;
+        let target = format!("project:{project}");
+        journal.execute(
+            "INSERT OR IGNORE INTO owner(id,target) VALUES(1,?)",
+            [&target],
+        )?;
+        let previous: String =
+            journal.query_row("SELECT target FROM owner WHERE id=1", [], |r| r.get(0))?;
+        ensure!(
+            previous == target,
+            "channel database belongs to a different project"
+        );
+        if !initialized {
+            let active: bool = journal.query_row(
+                "SELECT EXISTS(SELECT 1 FROM project_inputs) OR EXISTS(SELECT 1 FROM ordinary)",
+                [],
+                |r| r.get(0),
+            )?;
+            ensure!(!active, "missing project state");
+        }
+        journal.execute(
+            "UPDATE ordinary SET state='uncertain' WHERE state='running'",
+            [],
+        )?;
+        Ok(Self(Arc::new(Mutex::new(Bridge {
+            queue,
+            journal,
+            target,
+            _owner: owner,
+        }))))
+    }
+    pub(crate) async fn run<T: Send + 'static>(
+        &self,
+        f: impl FnOnce(&mut Bridge) -> Result<T> + Send + 'static,
+    ) -> Result<T> {
+        let inner = self.0.clone();
+        tokio::task::spawn_blocking(move || {
+            let mut b = inner
+                .lock()
+                .map_err(|_| anyhow!("channel queue unavailable"))?;
+            f(&mut b)
+        })
+        .await?
+    }
+    pub(crate) async fn ingest(&self, event: Event) -> Result<Admission> {
+        self.run(move |b| Ok(b.queue.ingest(&event)?)).await
+    }
+    pub(crate) async fn configure(&self, host: &ProjectHost, rules: Vec<Binding>) -> Result<()> {
+        let host = host.clone();
+        self.run(move |b| b.configure(&host, &rules)).await
+    }
+    pub(crate) async fn accept_one(&self, host: &ProjectHost) -> Result<bool> {
+        let host = host.clone();
+        self.run(move |b| b.accept_one(&host)).await
+    }
+}
+
+impl Bridge {
+    fn accept_one(&mut self, host: &ProjectHost) -> Result<bool> {
+        let Some(work) = self.queue.claim(now(), 30)? else {
+            return Ok(false);
+        };
+        if work.target == self.target {
+            if let Err(error) = self.stage(host, &work) {
+                match error.downcast_ref::<engine::Error>() {
+                    Some(engine::Error::Forbidden | engine::Error::Invalid(_)) => {
+                        self.queue.fail(&work, now())?;
+                        eprintln!("Project rejected delivery {}", work.id);
+                        return Ok(true);
+                    }
+                    _ => return Err(error),
+                }
+            }
+        } else {
+            ensure!(work.target.starts_with("session:"), "unrecognized target");
+            self.journal.execute(
+                "INSERT OR IGNORE INTO ordinary(delivery,target,body,can_reply) VALUES(?,?,?,?)",
+                params![work.id, work.target, work.event.text, work.can_reply],
+            )?;
+        }
+        match self.queue.complete(&work, now(), &receipt(&work.id), None) {
+            Err(threadport_sqlite::Error::Stale) => return Ok(true),
+            other => {
+                other?;
+            }
+        }
+        if work.target == self.target {
+            self.sync(host, &work.id)?;
+        }
+        Ok(true)
+    }
+
+    pub(crate) fn stage(&mut self, host: &ProjectHost, w: &Work) -> Result<()> {
+        ensure!(w.target == self.target, "delivery target mismatch");
+        let e = &w.event;
+        let actor = format!("{}:{}", e.connection, e.actor);
+        // An idempotent Receive can replay its old receipt even after revocation.
+        let withdrawn: bool = self.journal.query_row(
+            "SELECT EXISTS(SELECT 1 FROM project_inputs WHERE delivery=? AND revoked=1)",
+            [&w.id],
+            |r| r.get(0),
+        )?;
+        if withdrawn || !host.snapshot()?.policy.actors.contains(&actor) {
+            return Err(engine::Error::Forbidden.into());
+        }
+        let request = Incoming {
+            delivery: w.id.clone(),
+            thread: thread(&e.connection, &e.path)?,
+            actor: actor.clone(),
+            text: e.text.clone(),
+            addressed: e.addressed,
+            can_reply: w.can_reply,
+        };
+        let ack = host.submit(&format!("stage/{}", w.id), Command::Receive(request))?;
+        ensure!(ack == Receipt::Staged, "unexpected project receipt");
+        self.journal.execute(
+            "INSERT OR IGNORE INTO project_inputs(delivery,actor,can_reply) VALUES(?,?,?)",
+            params![w.id, actor, w.can_reply],
+        )?;
+        Ok(())
+    }
+
+    fn sync(&self, host: &ProjectHost, id: &str) -> Result<()> {
+        let status = self.queue.delivery_status(id)?;
+        if status.revoked || status.state == "failed" {
+            host.submit(
+                &format!("revoke/{id}"),
+                Command::Revoke {
+                    delivery: id.into(),
+                },
+            )?;
+            self.journal
+                .execute("UPDATE project_inputs SET revoked=1 WHERE delivery=?", [id])?;
+        } else if status.state == "done" {
+            ensure!(
+                status.receipt == Some(receipt(id)),
+                "unexpected connector receipt"
+            );
+            let confirmed = host.submit(
+                &format!("confirm/{id}"),
+                Command::Confirm {
+                    delivery: id.into(),
+                },
+            )?;
+            // A follow-up withdraws unsent reviews of the earlier ticket state.
+            // Keep the outbox ID so an in-flight send can still be reconciled.
+            if let Receipt::Ticket(ticket) = confirmed {
+                self.journal
+                    .execute("UPDATE reports SET abandoned=1 WHERE ticket=?", [ticket])?;
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn bind_sources(&mut self, sources: &[(String, String)]) -> Result<()> {
+        let tx = self.journal.transaction()?;
+        for (connection, identity) in sources {
+            tx.execute(
+                "INSERT OR IGNORE INTO sources(connection,identity) VALUES(?,?)",
+                params![connection, identity],
+            )?;
+            let saved: String = tx.query_row(
+                "SELECT identity FROM sources WHERE connection=?",
+                [connection],
+                |r| r.get(0),
+            )?;
+            ensure!(
+                &saved == identity,
+                "{connection} identity changed, use a separate state directory"
+            );
+        }
+        tx.commit()?;
+        Ok(())
+    }
+    fn configure(&mut self, host: &ProjectHost, rules: &[Binding]) -> Result<()> {
+        let snapshot = host.snapshot()?;
+        ensure!(
+            format!("project:{}", snapshot.project) == self.target,
+            "project mismatch"
+        );
+        for rule in rules {
+            ensure!(
+                matches!(rule.connection.as_str(), "github" | "feishu"),
+                "unsupported connection"
+            );
+            ensure!(
+                rule.target == self.target
+                    || rule
+                        .target
+                        .strip_prefix("session:")
+                        .is_some_and(|s| !s.trim().is_empty()),
+                "unrecognized target"
+            );
+        }
+        self.queue.configure(rules)?;
+        // A process may have died before recording the staged id, or between
+        // complete and confirm. Reconcile before allowing any new native turn.
+        for id in snapshot.staged {
+            self.sync(host, &id)?;
+        }
+        let tracked = self
+            .journal
+            .prepare("SELECT delivery,actor FROM project_inputs WHERE revoked=0")?
+            .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        for (id, actor) in tracked {
+            if !snapshot.policy.actors.contains(&actor) {
+                self.journal.execute(
+                    "UPDATE project_inputs SET revoked=1 WHERE delivery=?",
+                    [&id],
+                )?;
+            } else if self.queue.delivery_status(&id)?.revoked {
+                self.sync(host, &id)?;
+            }
+        }
+        self.queue.recover_sends(now())?;
+        Ok(())
+    }
+
+    fn allowed(&self, delivery: &str) -> Result<bool> {
+        let admitted = self.queue.delivery_status(delivery)?;
+        let revoked: bool = self.journal.query_row(
+            "SELECT EXISTS(SELECT 1 FROM project_inputs WHERE delivery=? AND revoked=1)",
+            [delivery],
+            |r| r.get(0),
+        )?;
+        Ok(!revoked
+            && !admitted.revoked
+            && admitted.state == "done"
+            && admitted.receipt == Some(receipt(delivery)))
+    }
+
+    /// Execute only records an intent. Inspect is read-only even if the driver
+    /// died before enqueueing the report or saving Threadport's outbox ID.
+    pub(crate) fn observe_reply(&mut self, c: &Claim) -> Result<Outcome> {
+        let Effect::SendReply {
+            delivery,
+            text,
+            ticket,
+        } = &c.effect
+        else {
+            anyhow::bail!("expected reply")
+        };
+        let key = format!("effect/{}", c.lease.effect);
+        ensure!(
+            format!("project:{}", c.lease.project) == self.target,
+            "reply project mismatch"
+        );
+        let can_reply: bool = self
+            .journal
+            .query_row(
+                "SELECT can_reply FROM project_inputs WHERE delivery=?",
+                [delivery],
+                |r| r.get(0),
+            )
+            .context("unknown reply origin")?;
+        let allowed = can_reply && self.allowed(delivery)?;
+        if c.mode == Mode::Execute && allowed {
+            self.intent(delivery, &key, text, *ticket)?;
+        }
+        let entry = self
+            .journal
+            .query_row(
+                "SELECT body,outbox,abandoned FROM reports WHERE delivery=? AND report=?",
+                params![delivery, key],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, Option<String>>(1)?,
+                        r.get::<_, bool>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let denied = Outcome::Failed {
+            reason: "Reply no longer authorized".into(),
+        };
+        let Some((body, outbox, abandoned)) = entry else {
+            return Ok(if allowed {
+                Outcome::Absent { retry_after: 0 }
+            } else {
+                denied
+            });
+        };
+        ensure!(body == *text, "reply identity conflict");
+        let allowed = allowed && !abandoned;
+        let pending = Outcome::Unknown { inspect_after: 500 };
+        let Some(id) = outbox else {
+            return Ok(if allowed { pending } else { denied });
+        };
+        let status = self.queue.send_status(&id)?;
+        Ok(match status.state.as_str() {
+            "sent" => Outcome::Sent {
+                receipt: status.receipt.context("platform receipt missing")?,
+            },
+            "failed" => Outcome::Failed {
+                reason: "Platform rejected reply".into(),
+            },
+            "ready" if !allowed => denied,
+            "unknown" => Outcome::Unknown {
+                inspect_after: 5000,
+            },
+            _ => pending,
+        })
+    }
+    fn intent(&self, id: &str, report: &str, body: &str, ticket: Option<engine::Id>) -> Result<()> {
+        ensure!(!body.trim().is_empty(), "empty response");
+        self.journal.execute(
+            "INSERT OR IGNORE INTO reports(delivery,report,body,ticket) VALUES(?,?,?,?)",
+            params![id, report, body, ticket],
+        )?;
+        Ok(())
+    }
+    pub(crate) fn flush(&mut self) -> Result<bool> {
+        let item = self
+            .journal
+            .query_row(
+                "SELECT delivery,report,body FROM reports
+             WHERE outbox IS NULL AND abandoned=0 ORDER BY rowid LIMIT 1",
+                [],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((id, key, body)) = item else {
+            return Ok(false);
+        };
+        let outbox = if self.allowed(&id)? {
+            Some(self.queue.report(&id, &key, &body)?)
+        } else {
+            None
+        };
+        self.journal.execute(
+            "UPDATE reports SET outbox=?,abandoned=? WHERE delivery=? AND report=?",
+            params![outbox, outbox.is_none(), id, key],
+        )?;
+        Ok(true)
+    }
+    pub(crate) fn claim_ordinary(&mut self) -> Result<Option<(String, String, String)>> {
+        loop {
+            let item = self
+                .journal
+                .query_row(
+                    "SELECT delivery,target,body FROM ordinary a WHERE state='queued'
+                AND NOT EXISTS(SELECT 1 FROM ordinary b
+                    WHERE b.target=a.target AND b.state IN ('running','uncertain'))
+                ORDER BY rowid LIMIT 1",
+                    [],
+                    |r| {
+                        Ok((
+                            r.get::<_, String>(0)?,
+                            r.get::<_, String>(1)?,
+                            r.get::<_, String>(2)?,
+                        ))
+                    },
+                )
+                .optional()?;
+            let Some((id, target, body)) = item else {
+                return Ok(None);
+            };
+            let status = self.queue.delivery_status(&id)?;
+            if !status.revoked && status.state != "done" {
+                return Ok(None);
+            }
+            if !self.allowed(&id)? {
+                self.journal
+                    .execute("UPDATE ordinary SET state='revoked' WHERE delivery=?", [id])?;
+                continue;
+            }
+            self.journal.execute(
+                "UPDATE ordinary SET state='running' WHERE delivery=?",
+                [&id],
+            )?;
+            return Ok(Some((id, target, body)));
+        }
+    }
+    pub(crate) fn settle_ordinary(&mut self, id: &str, result: Option<&str>) -> Result<()> {
+        let can_reply: bool = self.journal.query_row(
+            "SELECT can_reply FROM ordinary WHERE delivery=? AND state='running'",
+            [id],
+            |r| r.get(0),
+        )?;
+        let tx = self.journal.transaction()?;
+        if let Some(text) = result.filter(|s| can_reply && !s.trim().is_empty()) {
+            tx.execute(
+                "INSERT INTO reports(delivery,report,body) VALUES(?,'session',?)",
+                params![id, text],
+            )?;
+        }
+        tx.execute(
+            "UPDATE ordinary SET state=? WHERE delivery=?",
+            params![
+                if result.is_some() {
+                    "done"
+                } else {
+                    "uncertain"
+                },
+                id
+            ],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+}
+
+impl Bridge {
+    pub(crate) fn claim_send(
+        &mut self,
+        connection: &str,
+        host: &ProjectHost,
+    ) -> Result<Option<threadport_sqlite::Dispatch>> {
+        let Some(d) = self.queue.claim_send(connection, now(), 90)? else {
+            return Ok(None);
+        };
+        let (delivery, report, ticket, abandoned) = self.journal.query_row(
+            "SELECT delivery,report,ticket,abandoned FROM reports WHERE outbox=?",
+            [&d.reply.id],
+            |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<engine::Id>>(2)?,
+                    r.get::<_, bool>(3)?,
+                ))
+            },
+        )?;
+        let mut allowed = !abandoned && self.allowed(&delivery)?;
+        if allowed && report != "session" {
+            let snapshot = host.snapshot()?;
+            if let Some(ticket) = ticket {
+                allowed = snapshot.tickets.iter().any(|t| {
+                    t.assignment.ticket == ticket
+                        && !matches!(t.phase, engine::Phase::Stopping | engine::Phase::Stopped)
+                });
+            }
+            if allowed && snapshot.policy.paused {
+                // Keep other targets on the same connection responsive.
+                self.queue
+                    .settle(&d, threadport::Outcome::Retryable, now(), 10)?;
+                return Ok(None);
+            }
+        }
+        if !allowed {
+            self.queue
+                .settle(&d, threadport::Outcome::Rejected, now(), 0)?;
+            return Ok(None);
+        }
+        Ok(Some(d))
+    }
+    pub(crate) fn skip_ordinary(&self, id: &str) -> Result<()> {
+        ensure!(
+            self.journal.execute(
+                "UPDATE ordinary SET state='skipped' WHERE delivery=? AND state='uncertain'",
+                [id]
+            )? == 1,
+            "not an uncertain delivery"
+        );
+        Ok(())
+    }
+    pub(crate) fn diagnostics(&mut self) -> Result<serde_json::Value> {
+        self.queue.recover_sends(now())?;
+        let uncertain = self
+            .journal
+            .prepare("SELECT delivery FROM ordinary WHERE state='uncertain'")?
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut reports = Vec::new();
+        let mut stmt = self.journal.prepare(
+            "SELECT delivery,report,outbox,abandoned FROM reports ORDER BY rowid DESC LIMIT 20",
+        )?;
+        let mut rows = stmt.query([])?;
+        while let Some(row) = rows.next()? {
+            let id: Option<String> = row.get(2)?;
+            let (state, receipt) = if let Some(id) = &id {
+                let status = self.queue.send_status(id)?;
+                (
+                    if (status.revoked || row.get::<_, bool>(3)?) && status.state == "ready" {
+                        "revoked".into()
+                    } else {
+                        status.state
+                    },
+                    status.receipt,
+                )
+            } else if row.get::<_, bool>(3)? {
+                ("revoked".into(), None)
+            } else {
+                ("pending".into(), None)
+            };
+            reports.push(serde_json::json!({
+                "delivery": row.get::<_,String>(0)?,
+                "report": row.get::<_,String>(1)?,
+                "outbox": id,
+                "state": state,
+                "receipt": receipt,
+            }));
+        }
+        Ok(serde_json::json!({
+            "recent_reports": reports,
+            "unknown_sends": self.queue.unknown_sends()?,
+            "uncertain_sessions": uncertain,
+        }))
+    }
+}

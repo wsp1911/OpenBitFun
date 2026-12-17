@@ -344,6 +344,11 @@ function reqwestDependencyFeatureReferences(references) {
 }
 
 const REQWEST_PACKAGE_PROFILES = new Map([
+  ['openbitfun-project-agent', {
+    dependencyFeatures: ['json'],
+    kind: 'dev',
+    optional: false,
+  }],
   ['openbitfun-core', { dependencyFeatures: [], optional: true }],
   ['openbitfun-services-integrations', {
     dependencyFeatures: ['http2'],
@@ -588,6 +593,7 @@ const THIRD_PARTY_CAPABILITY_PROFILES = new Map([
       // The shared OBP crate's listeners (feature `server`): JSON routes and
       // the WebSocket upgrade, for the desktop backend and the CLI host.
       ['openbitfun-obp', dependencyProfile(['json', 'ws'], { optional: true })],
+      ['openbitfun-project-agent', dependencyProfile(['json'])],
       ['openbitfun-miniapp-market-server', dependencyProfile(['json'])],
       ['openbitfun-miniapp-market-service', dependencyProfile(['json'])],
       ['openbitfun-relay-server', dependencyProfile([])],
