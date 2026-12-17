@@ -604,7 +604,7 @@ A turn survives disconnects: frontends are observers, jobs belong to their targe
 ## 11. 本机 SuperAgent 实例和 Worker
 
 `openbitfun-core` 的可选 feature `project-agent` 提供 [InstanceHost](../../src/crates/assembly/core/src/project_agent/mod.rs)。
-这是应用内嵌入入口。桌面和 CLI 默认不启动该服务，账号级 Cloud SuperAgent 的开关和调度策略保持独立。
+桌面端和 CLI daemon 只恢复用户启用的实例。账号级 Cloud SuperAgent 的开关和调度策略保持独立。
 [superagent-engine](https://github.com/wsp1911/superagent-engine) 负责工单、租约、授权与幂等回执，
 Core 负责连接 Git、存储和原生会话。每个实例使用独立的私有数据根和一个逻辑主会话，每代派工使用独立的 Worker 会话。
 实例 ID 决定存储、租约、运行身份和渠道绑定。主会话在实例的 `workspace/` 下运行，可在没有项目授权时对话。
@@ -634,7 +634,9 @@ Core 负责连接 Git、存储和原生会话。每个实例使用独立的私�
 已经领取的动作需等原租约过期后才能进入核对。缺失资源回执、未结算的原生工具日志或结果未知的外发操作需要宿主进一步处理，不能直接补跑。
 实例宿主只接收本地路径。可选的 [实例收件箱](../../src/apps/project-agent/README.md) 在应用边界嵌入 Threadport，接收 GitHub 和飞书回调。
 同一地址只绑定一个实例或命名普通会话。引擎确认前核对连接器接收回执，回帖通过稳定的交付与报告 ID 进入发件箱，平台回执单独记录。
-该入口尚未接通 SSH、Docker、Fleet、Detached Dispatch、OBP 远程控制或前端控制面。
+[设备宿主](../../src/crates/interfaces/device-agent/src/management.rs) 将设备菜单的 `device_agent_control` 请求通过 OBP 路由到指定的 Fleet 设备。实例名只在该设备的用户数据目录内解析。主会话和 Worker 可以使用不同的模型。操作者的输入也经过收件箱，以请求 ID 去重。外部消息没有操作员权限。
+桌面和 CLI daemon 通过私有目录锁选出唯一宿主。另一进程使用带随机凭据的本机回环连接转发请求，不重放结果未知的操作。宿主退出后，仍在运行的另一进程重新读取启用的配置、恢复引擎和收件箱。配置文件不含平台凭据。
+Diff 与发布按当前派工重新核验工作树。设备宿主在 Git 副作用前保存交付记录，只将核对过仓库 ID、分支、提交及草稿状态的 PR 关联回工单。当前设备能力只开放同机 Git，SSH、Docker 和 Detached Dispatch 暂未支持受限 Worker 执行。
 
 以下测试使用隔离的宿主目录和临时 Git 仓库。最后一条显式调用指定配置中的主模型，可能产生模型费用。测试接收器只在内存中收集回帖。
 

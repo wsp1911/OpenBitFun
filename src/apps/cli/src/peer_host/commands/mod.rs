@@ -646,6 +646,13 @@ pub(crate) fn dispatch<'a>(
         "update_cron_job" => Box::pin(cron::update_cron_job(args)),
         "delete_cron_job" => Box::pin(cron::delete_cron_job(args)),
         "notify_cron_host_ready" => Box::pin(cron::notify_cron_host_ready()),
+        "device_agent_control" => Box::pin(async move {
+            let request = serde_json::from_value(
+                crate::peer_host::args::request_value(args).clone(),
+            )
+            .map_err(|e| e.to_string())?;
+            openbitfun_device_agent::control(request).await
+        }),
         "validate_cron_job_draft" => Box::pin(cron::validate_draft(args)),
         "preview_cron_occurrences" => Box::pin(cron::preview_occurrences(args)),
 
@@ -807,6 +814,7 @@ pub(crate) const HANDLED_COMMANDS: &[&str] = &[
     "get_statistics",
     "get_app_state",
     "initialize_ai",
+    "device_agent_control",
     "device_records_overview",
     "ssh_list_saved_connections",
     "open_remote_workspace",

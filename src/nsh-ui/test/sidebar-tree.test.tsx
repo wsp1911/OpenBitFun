@@ -1010,3 +1010,69 @@ test("leading active sessions stay visible past the 3-row preview and collapsed 
   await app.waitFor("id:sidebar-workspace-active-mark-ws-active");
   expect(app.shows("label:sidebar-workspace-ws-active >> label:Needs you")).toBe(true);
 });
+
+test("device SuperAgent controls stay on the selected CLI peer", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request?: { action: string } };
+    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.request?.action === "watch") return { ok: false, error: "peer disconnected" };
+    const settings = { version: 1, enabled: true, paused: false, model: "primary", worker_model: "",
+      workers: 1, repository: "", project_actors: "", port: 8787, allow_write: false, bindings: [] };
+    const ticket = { assignment: { ticket: 12 }, phase: "Running", objective: "Inspect logs", revision: 1, pending: 0 };
+    return { ok: true, value: {
+      instance: "default", instances: ["default"], settings, cursor: "revision", capabilities: { version: 1 },
+      live: { workspace: "/private/device", session: "main", messages: [], pending: 0, revision: 1,
+        permissions: [], failed: [], deliveries: [], channels: {}, tickets: [{ ticket, attempts: [], can_stop: true }] },
+    } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await deviceMenu(app, "dev-b");
+  await app.press("device-agent-dev-b");
+  await app.waitFor("agent-message");
+  await app.type("agent-message", "Inspect logs");
+  await app.press("agent-send");
+  await app.press("agent-tab-tasks");
+  await app.waitFor("agent-stop-12");
+  await app.press("agent-stop-12");
+  const commands = host.fleetCalls.filter(c => c.command === "device_agent_control");
+  expect(commands.every(c => c.target === "dev-b")).toBe(true);
+  const requests = commands.map(c => c.args.request as Record<string, unknown>);
+  expect(requests.find(r => r.action === "send")).toMatchObject({ text: "Inspect logs", instance: "default" });
+  expect(requests.find(r => r.action === "stop")).toEqual({ action: "stop", instance: "default", ticket: 12 });
+  expect(host.pageHostCalls).toEqual([]);
+});
+
+test("a phone can configure a GitHub binding on a peer without a local workspace", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string };
+    if (frame.action !== "device_agent_control") return invoke(data);
+    return { ok: true, value: {
+      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1 },
+      settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
+        workers: 1, repository: "", project_actors: "", port: 8787, allow_write: false, bindings: [] },
+      templates: [{ connection: "github", path: [], actors: [], enabled: true, reply: false,
+        require_addressed: false, target: "superagent:default" }],
+    } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await app.press("sidebar-device-actions-dev-b");
+  await app.press("device-agent-dev-b");
+  await app.waitFor("agent-add-github");
+  await app.press("agent-add-github");
+  await app.type("agent-rule-path", "42/7");
+  await app.type("agent-rule-members", "123,456");
+  await app.press("agent-save");
+  const call = host.fleetCalls.find(c => c.command === "device_agent_control" && (c.args.request as { action: string }).action === "save");
+  expect(call?.target).toBe("dev-b");
+  const request = call?.args.request as { settings: { bindings: unknown[] } };
+  expect(request.settings.bindings[0]).toMatchObject({ connection: "github", path: ["42", "7"], actors: ["123", "456"], target: "superagent:default", reply: false });
+  expect(host.pageHostCalls).toEqual([]);
+});

@@ -1,0 +1,351 @@
+// The device owns the profile, authorization, queue and actions. This sheet
+// holds only the selected target, unsaved edits and transient review state.
+import { cleanup, List, signal, Text, View } from "nsh";
+import { invokeCommand } from "../bridge";
+import { formatCount } from "../format";
+import { localizeHostError, tr, type MessageKey } from "../i18n";
+import { layout, palette, radii, space, textStyle } from "../theme";
+import { ModalDialog } from "../ui/overlays";
+import { Button, ConfigRow, InlineBanner, InputBox, SegmentedTabs, ToggleSwitch } from "../ui/primitives";
+
+type Rule = {
+  id: string; connection: string; path: string[]; target: string; actors: string[];
+  enabled: boolean; reply: boolean; require_addressed: boolean;
+};
+type Settings = {
+  version: number; enabled: boolean; paused: boolean; model: string; worker_model: string; workers: number;
+  repository: string; project_actors: string; port: number; allow_write: boolean; bindings: Rule[];
+};
+type Task = {
+  ticket: {
+    assignment: { ticket: number }; objective: string; revision: number; phase: string; pending: number;
+    report?: { summary: string; evidence: string[] };
+  };
+  attempts: { assignment: { generation: number }; resources?: { session: string; workspace?: string; baseline?: string } }[];
+  can_stop: boolean; can_answer: boolean; can_retry: boolean; can_diff: boolean; can_send: boolean;
+};
+type Message = { seq: number; role: string; text: string; origin?: string; ticket?: number };
+type Review = { ticket: number; revision: number; digest: string; base: string; patch: string; repository?: string; branch: string; can_publish: boolean };
+type Overview = {
+  templates: Rule[]; instance: string; instances: string[]; settings: Settings; error?: string; cursor: string; capabilities: { version: number };
+  live?: {
+    workspace: string; session: string; revision: number; pending: number; tickets: Task[]; messages: Message[];
+    permissions: { permission: string; ticket: number; action: string; resources: unknown; details: unknown }[];
+    failed: [number, string][]; channels: { recent_reports: unknown[]; unknown_sends: string[]; uncertain_sessions: string[] };
+    deliveries: { ticket: number; revision: number; sha: string; url?: string; branch: string }[];
+  };
+};
+type Intent = { action: string; [key: string]: unknown };
+type Tab = "main" | "tasks" | "config";
+const selected = signal<{ target: string; name: string; instance: string } | null>(null);
+const overview = signal<Overview | null>(null);
+const draft = signal<Settings | null>(null);
+const review = signal<Review | null>(null);
+const tab = signal<Tab>("main");
+const busy = signal(false);
+const error = signal("");
+const instance = signal("");
+const message = signal("");
+const live = () => overview()?.live;
+let sequence = 0;
+
+function close() {
+  sequence++;
+  selected.set(null);
+  overview.set(null);
+  review.set(null);
+  draft.set(null);
+  message.set("");
+  busy.set(false);
+  error.set("");
+}
+function call<T>(request: Intent) {
+  const { target, instance } = selected()!;
+  return invokeCommand<T>("device_agent_control", { ...request, instance }, { target: target || undefined, requireFleet: !!target });
+}
+function accept(view: Overview, reset: boolean) {
+  if (view?.capabilities?.version !== 1) throw new Error(tr("deviceAgent.unsupported"));
+  overview.set(view);
+  if (reset) draft.set(view.settings);
+  if (!view.live) tab.set("config");
+}
+async function observe(epoch: number) {
+  try {
+    while (epoch === sequence && live()) {
+      const view = await call<Overview | null>({ action: "watch", cursor: overview()!.cursor });
+      if (epoch !== sequence) return;
+      if (view) accept(view, tab() !== "config");
+    }
+  } catch (e) {
+    if (epoch === sequence) error.set(localizeHostError(String(e)));
+  }
+}
+async function perform(request: Intent, done?: () => void) {
+  if (busy() || !selected()) return;
+  const epoch = ++sequence;
+  busy.set(true);
+  error.set("");
+  try {
+    if (request.action === "diff") {
+      const result = await call<Review>(request);
+      if (epoch === sequence) review.set(result);
+    } else {
+      const result = await call<Overview>(request);
+      if (epoch !== sequence) return;
+      accept(result, true);
+      done?.();
+    }
+  } catch (e) {
+    if (epoch === sequence) error.set(localizeHostError(String(e)));
+  } finally {
+    if (epoch === sequence) {
+      busy.set(false);
+      void observe(epoch);
+    }
+  }
+}
+export function openDeviceAgent(target: string, name: string, id = "default") {
+  close();
+  selected.set({ target, name, instance: id });
+  instance.set(id);
+  tab.set("main");
+  void perform({ action: "view" });
+}
+function openInstance(id: string) {
+  const device = selected()!;
+  openDeviceAgent(device.target, device.name, id);
+}
+function send(text: string, clear: () => void, ticket?: number) {
+  const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  void perform({ action: "send", text, id, ticket }, clear);
+}
+const row = { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: space.sm } as const;
+const card = () => ({ gap: space.sm, borderRadius: radii.md, padding: space.md, borderWidth: 1, borderColor: palette().border, minWidth: 0 });
+const secondary = () => textStyle("caption", { color: palette().textSecondary });
+
+function ChannelRule(props: { rule: Rule }) {
+  // Keep partial input such as a trailing comma in the current editor.
+  function change(patch: Partial<Rule>) {
+    const form = draft()!;
+    draft.set({ ...form, bindings: form.bindings.map(b => b.id === props.rule.id ? { ...b, ...patch } : b) });
+  }
+  function remove() {
+    const form = draft()!;
+    draft.set({ ...form, bindings: form.bindings.filter(b => b.id !== props.rule.id) });
+  }
+  return <View style={card()}>
+    <Text style={textStyle("label", { color: palette().text })}>{props.rule.connection}</Text>
+    <InputBox label={tr(props.rule.connection === "github" ? "deviceAgent.pathGit" : "deviceAgent.pathChat")}
+      value={props.rule.path.join("/")} onChange={value => change({ path: value.split("/") })} accessibilityLabel="agent-rule-path" />
+    <InputBox label={tr("deviceAgent.members")} value={props.rule.actors.join(",")}
+      onChange={value => change({ actors: value.split(",").map(id => id.trim()) })} accessibilityLabel="agent-rule-members" />
+    <InputBox label={tr("deviceAgent.target")} value={props.rule.target} onChange={target => change({ target })} />
+    <ConfigRow label={tr("deviceAgent.enabled")} divider={false}>
+      <ToggleSwitch value={props.rule.enabled} onChange={enabled => change({ enabled })} />
+    </ConfigRow>
+    <ConfigRow label={tr("deviceAgent.mention")} divider={false}>
+      <ToggleSwitch value={props.rule.require_addressed} onChange={require_addressed => change({ require_addressed })} />
+    </ConfigRow>
+    <ConfigRow label={tr("deviceAgent.reply")} divider={false}>
+      <ToggleSwitch value={props.rule.reply} onChange={reply => change({ reply })} />
+    </ConfigRow>
+    <Button label={tr("deviceAgent.remove")} variant="ghost" onPress={remove} />
+  </View>;
+}
+
+function SettingsForm() {
+  function edit(patch: Partial<Settings>) { draft.set({ ...draft()!, ...patch }); }
+  return <View style={{ gap: space.md }}>
+    <View style={row}>
+      <InputBox label={tr("deviceAgent.instance")} value={instance()} onChange={value => instance.set(value)}
+        accessibilityLabel="agent-instance" style={{ flex: 1 }} />
+      <Button label={tr("deviceAgent.open")} disabled={busy()} onPress={() => openInstance(instance())} />
+    </View>
+    <View style={row}>
+      <Each of={overview()?.instances ?? []}>
+        {id => <Button label={id()} size="sm" variant="ghost" disabled={busy()} onPress={() => openInstance(id())} />}
+      </Each>
+    </View>
+    <Text style={secondary()}>{tr("deviceAgent.scope")}</Text>
+    <InputBox label={tr("deviceAgent.model")} value={draft()!.model} onChange={model => edit({ model })} accessibilityLabel="agent-model" />
+    <InputBox label={tr("deviceAgent.worker")} value={draft()!.worker_model} onChange={worker_model => edit({ worker_model })} />
+    <InputBox label={tr("deviceAgent.workers")} value={String(draft()!.workers)} onChange={value => edit({ workers: Number(value) })} />
+    <InputBox label={tr("deviceAgent.repo")} value={draft()!.repository} onChange={repository => edit({ repository })} accessibilityLabel="agent-project" />
+    <ConfigRow label={tr("deviceAgent.write")} divider={false}>
+      <ToggleSwitch value={draft()!.allow_write} onChange={allow_write => edit({ allow_write })} accessibilityLabel="agent-write" />
+    </ConfigRow>
+    <InputBox label={tr("deviceAgent.actors")} value={draft()!.project_actors} placeholder="github:123, feishu:ou_example"
+      onChange={project_actors => edit({ project_actors })} />
+    <Text style={secondary()}>{tr("deviceAgent.rules")}</Text>
+    <InputBox label={tr("deviceAgent.port")} value={String(draft()!.port)} onChange={value => edit({ port: Number(value) })} />
+    <Text style={textStyle("label", { color: palette().text })}>{tr("deviceAgent.bindings")}</Text>
+    <Each of={draft()?.bindings ?? []} key={rule => rule.id}>
+      {rule => <ChannelRule rule={rule()} />}
+    </Each>
+    <View style={row}>
+      <Each of={overview()?.templates ?? []}>
+        {rule => <Button label={rule().connection === "github" ? "+ GitHub" : "+ Feishu"}
+          accessibilityLabel={`agent-add-${rule().connection}`} onPress={() => {
+            const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            edit({ bindings: [...draft()!.bindings, { ...rule(), id }] });
+          }} />}
+      </Each>
+    </View>
+    <View style={row}>
+      <Button label={tr("deviceAgent.enable")} variant="primary" disabled={busy() || instance() !== selected()?.instance}
+        accessibilityLabel="agent-save" onPress={() => void perform({ action: "save", settings: draft() }, () => { if (live()) tab.set("main"); })} />
+      <If when={overview()?.settings.enabled}>
+        <Button label={tr("deviceAgent.disable")} disabled={busy()} onPress={() => void perform({ action: "disable", version: overview()!.settings.version })} />
+      </If>
+    </View>
+  </View>;
+}
+
+function Inbox() {
+  return <View style={{ gap: space.md }}>
+    <Text style={secondary()}>{live()?.workspace} · {live()?.session}</Text>
+    <InputBox multiline minHeight={68} value={message()} placeholder={tr("deviceAgent.message")}
+      accessibilityLabel="agent-message" onChange={text => message.set(text)} />
+    <View style={row}>
+      <Button label={tr("common.send")} variant="primary" disabled={busy() || !message().trim()} accessibilityLabel="agent-send"
+        onPress={() => send(message(), () => message.set(""))} />
+      <Text style={secondary()}>{tr("deviceAgent.pending")} · {formatCount(live()?.pending ?? 0)}</Text>
+    </View>
+    <List<Message> viewport="parent" each={live()?.messages ?? []} estimatedItemSize={88} keyExtractor={m => String(m.seq)}
+      contentStyle={{ gap: space.sm }} empty={<Text style={secondary()}>{tr("deviceAgent.empty")}</Text>}>
+      {item => <View style={card()}>
+        <Text style={secondary()}>{item().role} {item().origin ?? ""} {item().ticket ? `#${item().ticket}` : ""}</Text>
+        <Text style={textStyle("body", { color: palette().text })}>{item().text}</Text>
+      </View>}
+    </List>
+  </View>;
+}
+
+function TicketCard(props: { task: Task }) {
+  const ticket = () => props.task.ticket;
+  const id = () => ticket().assignment.ticket;
+  const input = signal("");
+  const detail = signal(false);
+  return <View style={card()} accessibilityLabel={`agent-task-${id()}`}>
+    <Text style={textStyle("label", { color: palette().text })}>#{id()} · {tr(`deviceAgent.${ticket().phase}` as MessageKey)} · {formatCount(ticket().pending)} {tr("deviceAgent.pending")}</Text>
+    <Text style={textStyle("body", { color: palette().text })}>{ticket().objective}</Text>
+    <If when={ticket().report}>{report => <Text style={secondary()}>{report().summary}</Text>}</If>
+    <View style={row}>
+      <Button size="sm" variant="ghost" label={tr("deviceAgent.attempts")} onPress={() => detail.set(!detail())} />
+      <If when={props.task.can_diff}>
+        <Button size="sm" label={tr("deviceAgent.review")} disabled={busy()} onPress={() => void perform({ action: "diff", ticket: id() })} />
+      </If>
+      <If when={props.task.can_stop}>
+        <Button size="sm" label={tr("common.stop")} disabled={busy()} accessibilityLabel={`agent-stop-${id()}`} onPress={() => void perform({ action: "stop", ticket: id() })} />
+      </If>
+      <If when={props.task.can_retry}>
+        <Button size="sm" label={tr("common.retry")} disabled={busy()} onPress={() => void perform({ action: "retry", ticket: id(), revision: ticket().revision })} />
+      </If>
+    </View>
+    <If when={detail()}>
+      <Each of={props.task.attempts}>
+        {a => <Text style={secondary()}>#{a().assignment.generation} · {a().resources?.session} · {a().resources?.workspace} · {a().resources?.baseline}</Text>}
+      </Each>
+      <Text style={secondary()}>{ticket().report?.evidence.join("\n")}</Text>
+    </If>
+    <If when={props.task.can_send}>
+      <InputBox value={input()} onChange={value => input.set(value)} placeholder={tr(props.task.can_answer ? "deviceAgent.answer" : "deviceAgent.follow")} />
+      <View style={row}>
+        <Button size="sm" disabled={busy() || !input().trim()} label={tr(props.task.can_answer ? "deviceAgent.answer" : "deviceAgent.follow")}
+          onPress={() => props.task.can_answer
+            ? void perform({ action: "answer", ticket: id(), revision: ticket().revision, text: input() }, () => input.set(""))
+            : send(input(), () => input.set(""), id())} />
+      </View>
+    </If>
+  </View>;
+}
+
+function UncertainSend(props: { id: string }) {
+  const receipt = signal("");
+  return <View style={card()}>
+    <Text style={secondary()}>{props.id}</Text>
+    <InputBox label={tr("deviceAgent.receipt")} value={receipt()} onChange={text => receipt.set(text)} />
+    <View style={row}>
+      <Button disabled={busy() || !receipt().trim()} label={tr("deviceAgent.sent")}
+        onPress={() => void perform({ action: "resolve", id: props.id, receipt: receipt() })} />
+      <Button disabled={busy()} label={tr("deviceAgent.retrySend")}
+        onPress={() => void perform({ action: "resolve", id: props.id, receipt: null })} />
+    </View>
+  </View>;
+}
+function Tasks() {
+  const channels = signal(false);
+  return <View style={{ gap: space.md }}>
+    <Each of={live()?.channels.unknown_sends ?? []} key={id => id}>
+      {id => <UncertainSend id={id()} />}
+    </Each>
+    <Each of={live()?.channels.uncertain_sessions ?? []}>
+      {id => <InlineBanner tone="warning" message={id()} actionLabel={tr("deviceAgent.skip")}
+        onAction={() => void perform({ action: "skip", id: id() })} />}
+    </Each>
+    <Each of={live()?.failed ?? []}>
+      {item => <InlineBanner tone="warning" title={tr("deviceAgent.failed")} message={item()[1]} actionLabel={tr("common.retry")}
+        onAction={() => void perform({ action: "requeue", effect: item()[0], revision: live()?.revision })} />}
+    </Each>
+    <Each of={live()?.deliveries ?? []}>
+      {item => <View style={card()}>
+        <Text style={secondary()}>#{item().ticket} · {item().url ?? item().branch} · {item().sha}</Text>
+        <If when={!item().url}>
+          <Button label={tr("deviceAgent.reconcile")} disabled={busy()} onPress={() => void perform({ action: "reconcile", ticket: item().ticket, revision: item().revision })} />
+        </If>
+      </View>}
+    </Each>
+    <List<Task> viewport="parent" each={live()?.tickets ?? []} estimatedItemSize={208} keyExtractor={t => String(t.ticket.assignment.ticket)}
+      contentStyle={{ gap: space.sm }} empty={<Text style={secondary()}>{tr("deviceAgent.noTasks")}</Text>}>
+      {item => <TicketCard task={item()} />}
+    </List>
+    <Button label={tr("deviceAgent.channel")} variant="ghost" onPress={() => channels.set(!channels())} />
+    <If when={channels()}><Text style={secondary()}>{JSON.stringify(live()?.channels, null, 2)}</Text></If>
+  </View>;
+}
+function ReviewPane() {
+  return <View style={{ gap: space.md }}>
+    <Text style={secondary()}>#{review()?.ticket} · {review()?.repository} · {review()?.branch} · {review()?.base}</Text>
+    <Text style={textStyle("mono", { color: palette().text })}>{review()?.patch || tr("deviceAgent.noDiff")}</Text>
+    <If when={review()?.can_publish} else={<Text style={secondary()}>{tr("deviceAgent.blocked")}</Text>}>
+      <Button label={tr("deviceAgent.publish")} variant="primary" disabled={busy()} accessibilityLabel="agent-publish"
+        onPress={() => void perform({ action: "publish", ticket: review()!.ticket, revision: review()!.revision, digest: review()!.digest }, () => review.set(null))} />
+    </If>
+    <Button label={tr("common.cancel")} disabled={busy()} onPress={() => review.set(null)} />
+  </View>;
+}
+export function DeviceAgentSheet() {
+  cleanup(close);
+  return <ModalDialog open={!!selected()} size="lg" title={`${tr("deviceAgent.title")} · ${selected()?.name ?? ""} / ${selected()?.instance ?? ""}`}
+    accessibilityLabel="device-agent-sheet" onClose={close}>
+    <View style={{ maxWidth: layout.pageWidth, minWidth: 0, gap: space.md }}>
+      <View style={row}>
+        <If when={live() && !review()}>
+          <SegmentedTabs size="sm" value={tab()} options={["main", "tasks", "config"].map(value => ({
+            value, label: tr(`deviceAgent.${value}` as MessageKey), accessibilityLabel: `agent-tab-${value}`,
+          }))} onChange={value => tab.set(value as Tab)} />
+          <Button size="sm" label={tr(overview()?.settings.paused ? "deviceAgent.resume" : "deviceAgent.pause")} disabled={busy()}
+            onPress={() => void perform({ action: "pause", version: overview()!.settings.version, paused: !overview()!.settings.paused })} />
+        </If>
+        <Button size="sm" variant="ghost" label={tr("common.refresh")} disabled={busy()} onPress={() => { review.set(null); void perform({ action: "view" }); }} />
+      </View>
+      <If when={error() || overview()?.error}>{notice => <InlineBanner tone="danger" message={notice()} />}</If>
+      <If when={overview()?.settings.paused}><InlineBanner tone="warning" message={tr("deviceAgent.paused")} /></If>
+      <Each of={live()?.permissions ?? []} key={p => p.permission}>
+        {p => <View style={card()}>
+          <Text style={secondary()}>#{p().ticket} · {p().action}</Text>
+          <Text style={textStyle("mono", { color: palette().text })}>{JSON.stringify([p().resources, p().details], null, 2)}</Text>
+          <View style={row}>
+            <Button label={tr("deviceAgent.allow")} disabled={busy()} onPress={() => void perform({ action: "permit", id: p().permission, approve: true })} />
+            <Button label={tr("deviceAgent.deny")} disabled={busy()} onPress={() => void perform({ action: "permit", id: p().permission, approve: false })} />
+          </View>
+        </View>}
+      </Each>
+      <If when={review()} else={<>
+        <If when={tab() === "config" && draft()}><SettingsForm /></If>
+        <If when={tab() === "main" && live()}><Inbox /></If>
+        <If when={tab() === "tasks" && live()}><Tasks /></If>
+      </>}><ReviewPane /></If>
+    </View>
+  </ModalDialog>;
+}

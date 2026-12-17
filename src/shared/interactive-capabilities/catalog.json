@@ -1511,6 +1511,22 @@
       ],
       "items": [
         {
+          "id": "device-agent",
+          "titleZh": "管理设备上的 SuperAgent",
+          "titleEn": "Manage a device SuperAgent",
+          "descriptionZh": "从设备菜单启用实例、绑定渠道、与主会话对话，查看任务、审批文件写入和发布草稿 PR。",
+          "descriptionEn": "Open the device menu to enable an instance, bind channels, chat with the main session, inspect tasks, approve writes and publish draft pull requests.",
+          "control": {
+            "kind": "open",
+            "reasonCode": "visualSelection",
+            "reasonZh": "设备授权、文件审批和发布需要用户在设备菜单中直接操作。",
+            "reasonEn": "Device grants, write approval and publication require direct user interaction in the device menu."
+          },
+          "evidence": [
+            "command:device_agent_control"
+          ]
+        },
+        {
           "id": "browse-agents",
           "titleZh": "按内置、个人、项目与外部来源分类浏览当前环境可用的全部智能体",
           "titleEn": "Browse built-in, personal, project, and external agents available in the current environment",
@@ -14720,6 +14736,9 @@
     },
     "cron": {
       "capabilityId": "feature.tasks-automation"
+    },
+    "device_agent": {
+      "capabilityId": "feature.agents"
     },
     "custom_agent": {
       "capabilityId": "feature.agents"

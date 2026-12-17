@@ -1,5 +1,5 @@
 {
-  "digest": "d1e855d87f0a7f5e2837fd13a5c092a2489fe81f42a5aa7ef129ed3c2d59b422",
+  "digest": "651b1632989f1ee72ce2f4354c87b3b598397860d22d56728ad35204d2667252",
   "capabilities": [
     {
       "id": "feature.home-search",
@@ -410,6 +410,8 @@
         "Create user-level custom modes or repo-specific project subagents (e.g., API reviewer, migration helper)",
         "Scope each agent’s exact tool groups, individual tools, Skills, and read-only guardrails",
         "Let the primary agent fan out bounded subtasks in parallel and synthesize their findings automatically",
+        "管理设备上的 SuperAgent",
+        "Manage a device SuperAgent",
         "按内置、个人、项目与外部来源分类浏览当前环境可用的全部智能体",
         "Browse built-in, personal, project, and external agents available in the current environment",
         "创建自定义主对话智能体，设定专属名称、职责说明与系统提示词",
@@ -446,6 +448,11 @@
         "actionId": "surface.agents.open"
       },
       "items": [
+        {
+          "id": "device-agent",
+          "titleZh": "管理设备上的 SuperAgent",
+          "titleEn": "Manage a device SuperAgent"
+        },
         {
           "id": "browse-agents",
           "titleZh": "按内置、个人、项目与外部来源分类浏览当前环境可用的全部智能体",

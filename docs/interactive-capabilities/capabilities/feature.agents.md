@@ -26,6 +26,10 @@ Browse and customize specialized agents, tailor each role’s allowed tools and 
 
 ## 完整功能清单 / Everything included
 
+- **智能体可定位入口，需交互完成 / Agent opens; interaction required** · 管理设备上的 SuperAgent
+  - Manage a device SuperAgent
+  - 说明：从设备菜单启用实例、绑定渠道、与主会话对话，查看任务、审批文件写入和发布草稿 PR。
+  - Why & how: Open the device menu to enable an instance, bind channels, chat with the main session, inspect tasks, approve writes and publish draft pull requests.
 - **智能体可直接控制 / Direct Agent control** · 按内置、个人、项目与外部来源分类浏览当前环境可用的全部智能体
   - Browse built-in, personal, project, and external agents available in the current environment
   - 说明：在智能体中心一目了然区分主对话模式智能体与可被委派的子智能体，并支持按作用范围或关键词快速筛选。
