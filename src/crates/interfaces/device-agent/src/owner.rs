@@ -22,7 +22,7 @@ struct Owner {
 static OWNER: Mutex<Option<Owner>> = Mutex::const_new(None);
 static WATCH: std::sync::Mutex<Option<CancellationToken>> = std::sync::Mutex::new(None);
 
-fn root() -> Result<PathBuf> {
+pub(super) fn root() -> Result<PathBuf> {
     Ok(openbitfun_core::infrastructure::try_get_path_manager_arc()?
         .user_data_dir()
         .join("device-agents"))

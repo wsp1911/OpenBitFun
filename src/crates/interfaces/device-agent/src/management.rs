@@ -21,7 +21,17 @@ enum Action {
     Watch {
         cursor: String,
     },
+    CheckGithub {
+        settings: Settings,
+        #[serde(default)]
+        credentials: github::Secrets,
+    },
+    DetectGithub {
+        repository: String,
+    },
     Save {
+        #[serde(default)]
+        credentials: github::Secrets,
         settings: Settings,
     },
     Pause {
@@ -79,6 +89,8 @@ enum Action {
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Settings {
+    #[serde(default)]
+    github: github::Options,
     version: u64,
     enabled: bool,
     paused: bool,
@@ -94,6 +106,7 @@ struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
+            github: Default::default(),
             version: 0,
             enabled: false,
             paused: false,
@@ -117,6 +130,9 @@ impl Settings {
         );
         let target = format!("superagent:{instance}");
         let mut bindings = self.bindings.clone();
+        for rule in bindings.iter_mut().filter(|r| r.connection == "github") {
+            self.github.materialize(rule)?;
+        }
         let mut actors = vec!["device:owner".to_string()];
         let mut names = std::collections::HashSet::new();
         let mut paths = std::collections::HashSet::new();
@@ -132,7 +148,7 @@ impl Settings {
                             .iter()
                             .chain(&b.actors)
                             .all(|v| v.parse::<u64>().is_ok_and(|n| n > 0)),
-                    "GitHub paths and members require numeric IDs"
+                    "invalid issue, PR or review number"
                 );
             } else {
                 ensure!(
@@ -198,8 +214,17 @@ impl Settings {
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
+                let actor = if actor.starts_with("feishu:") {
+                    actor.to_owned()
+                } else {
+                    format!(
+                        "github:{}",
+                        self.github
+                            .member(actor.strip_prefix("github:").unwrap_or(actor))?
+                    )
+                };
                 ensure!(
-                    actors.iter().any(|a| a == actor),
+                    actors.contains(&actor),
                     "project actor must belong to an enabled instance binding"
                 );
                 granted.push(actor.to_owned());
@@ -240,6 +265,7 @@ impl webhooks::Transport for LocalSender {
     }
 }
 struct Live {
+    github: Option<Arc<github::Connection>>,
     // Engine history is fetched separately per ticket. Reuse it across
     // unchanged long polls instead of rereading the full store for every row.
     attempts: Mutex<BTreeMap<u64, (u64, Vec<engine::Attempt>)>>,
@@ -248,18 +274,17 @@ struct Live {
     stop: CancellationToken,
     job: JoinHandle<Result<()>>,
 }
+fn managed_hooks(cfg: &Config) -> Result<Hooks> {
+    let other: Vec<_> = cfg
+        .bindings
+        .iter()
+        .filter(|r| r.connection != "github")
+        .cloned()
+        .collect();
+    Hooks::configured(&other)
+}
 impl Live {
     async fn start(instance: &str, s: &Settings) -> Result<Self> {
-        let cfg = s.config(instance)?;
-        let mut hooks = Hooks::configured(&cfg.bindings)?;
-        hooks.senders.push(("device", Arc::new(LocalSender)));
-        let port = if hooks.identities.is_empty() {
-            0
-        } else {
-            ensure!(cfg.port != 0, "webhook port required");
-            cfg.port
-        };
-        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
         let factory = openbitfun_core::infrastructure::ai::AIClientFactory::get_global().await?;
         let model = factory.get_client_resolved(&s.model).await?;
         let worker = if s.worker_model.trim().is_empty() {
@@ -267,10 +292,29 @@ impl Live {
         } else {
             factory.get_client_resolved(&s.worker_model).await?
         };
-        let service =
+        Self::launch(s.config(instance)?, s, model, worker).await
+    }
+    async fn launch(
+        cfg: Config,
+        s: &Settings,
+        model: Arc<dyn ModelProvider>,
+        worker: Arc<dyn ModelProvider>,
+    ) -> Result<Self> {
+        let mut hooks = managed_hooks(&cfg)?;
+        let github = s.github.attach(&cfg, &mut hooks).await?;
+        hooks.senders.push(("device", Arc::new(LocalSender)));
+        let listener = if hooks.github.is_some() || hooks.feishu.is_some() {
+            ensure!(cfg.port != 0, "webhook port required");
+            Some(tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, cfg.port)).await?)
+        } else {
+            None
+        };
+        let mut service =
             Service::open_models(&cfg, model, worker, None, hooks.identities.clone(), true).await?;
+        service.github = github.clone();
         let stop = CancellationToken::new();
         Ok(Self {
+            github,
             attempts: Default::default(),
             host: service.host.clone(),
             io: service.io.clone(),
@@ -398,15 +442,46 @@ impl Live {
             }
             Action::Skip { id } => queue.run(move |b| b.skip_ordinary(&id)).await?,
             Action::Diff { ticket } => {
-                return Ok(Some(delivery::preview(host, queue, ticket).await?))
+                let mut preview = delivery::preview(host, queue, ticket).await?;
+                let selected = self.github.as_ref().and_then(|gh| {
+                    gh.repos.iter().find(|r| {
+                        r.push
+                            && preview["repository"]
+                                .as_str()
+                                .is_some_and(|name| r.full_name.eq_ignore_ascii_case(name))
+                    })
+                });
+                if selected.is_none() {
+                    preview["can_publish"] = json!(false);
+                }
+                return Ok(Some(preview));
             }
             Action::Publish {
                 ticket,
                 revision,
                 digest,
-            } => delivery::publish(host, queue, ticket, revision, &digest).await?,
+            } => {
+                delivery::publish(
+                    host,
+                    queue,
+                    ticket,
+                    revision,
+                    &digest,
+                    self.github.as_deref(),
+                )
+                .await?
+            }
             Action::Reconcile { ticket, revision } => {
-                delivery::reconcile(host, queue, ticket, revision).await?
+                delivery::reconcile(
+                    host,
+                    queue,
+                    ticket,
+                    revision,
+                    self.github
+                        .as_deref()
+                        .context("GitHub connection required")?,
+                )
+                .await?
             }
             _ => anyhow::bail!("invalid instance operation"),
         }
@@ -450,6 +525,9 @@ impl Live {
             .collect();
         permissions.sort_by(|a, b| a["permission"].as_str().cmp(&b["permission"].as_str()));
         let mut view = self.io.queue.run(store::Bridge::overview).await?;
+        if let Some(gh) = &self.github {
+            view["github"] = gh.health.read().await.clone();
+        }
         view["tickets"] = json!(tickets);
         view["revision"] = json!(snapshot.revision);
         view["failed"] = json!(snapshot.failed_effects);
@@ -583,19 +661,61 @@ impl Manager {
         }
         match r.action {
             Action::View => {}
-            Action::Save { mut settings } => {
+            Action::DetectGithub { repository } => {
+                use openbitfun_core::service::git::execute_git_readonly_command;
+                ensure!(
+                    Path::new(&repository).is_absolute()
+                        && !repository.starts_with("//")
+                        && !repository.starts_with(r"\")
+                        && !repository.contains("://"),
+                    "local Git path required"
+                );
+                let origin =
+                    execute_git_readonly_command(&repository, &["remote", "get-url", "origin"])
+                        .await?;
+                return Ok(
+                    json!({"name":threadport_webhooks::github::repository_name(origin.trim())?}),
+                );
+            }
+            Action::CheckGithub {
+                mut settings,
+                credentials,
+            } => {
+                let prior = slot.read().await.settings.github.clone();
+                settings
+                    .github
+                    .resolve(&name, &mut settings.bindings, &prior, credentials)
+                    .await?;
+                settings.config(&name)?;
+                return Ok(json!(settings
+                    .github
+                    .verified
+                    .context("add a GitHub binding first")?));
+            }
+            Action::Save {
+                mut settings,
+                credentials,
+            } => {
+                let prior = slot.read().await.settings.github.clone();
+                settings
+                    .github
+                    .resolve(&name, &mut settings.bindings, &prior, credentials.clone())
+                    .await?;
                 let mut s = slot.try_write().context("instance busy")?;
                 ensure!(s.settings.version == settings.version, "stale settings");
                 settings.version += 1;
                 settings.enabled = true;
                 let cfg = settings.config(&name)?;
-                Hooks::configured(&cfg.bindings)?;
+                managed_hooks(&cfg)?;
                 if let Some(live) = &s.live {
                     let snap = live.host.snapshot()?;
                     ensure!(
                         snap.running.is_empty() && live.io.pending.lock().await.is_empty(),
                         "wait for active turns or stop them first"
                     );
+                }
+                if prior.verified.is_some() || settings.github.verified.is_some() {
+                    settings.github.save_secrets(&name, &credentials).await?;
                 }
                 // Persist intent before changing the engine. A failed start is visible and editable.
                 JsonFileStore.write_atomic_strict(&path, &settings).await?;
@@ -659,7 +779,7 @@ impl Manager {
             actors: vec![],
             target: format!("superagent:{name}"),
             enabled: true,
-            reply: false,
+            reply: connection == "github",
             require_addressed: false,
         });
         let mut view = json!({"templates":templates,"instance":name,"instances":names,"settings":s.settings,"error":s.error,"live":live,
@@ -738,12 +858,15 @@ pub(super) async fn exercise() -> Result<()> {
     let settings = Settings {
         enabled: true,
         version: 1,
-        project_actors: "github:8".into(),
+        github: serde_json::from_value(json!({"mode":"poll","source":"agent","seconds":60,
+            "verified":{"account":{"login":"bot","id":999},"repositories":{"fixture/sample":{"id":42,"full_name":"fixture/sample","default_branch":"main","push":true}},
+                "members":{"alice":{"login":"alice","id":8}}}}))?,
+        project_actors: "alice".into(),
         bindings: vec![Binding {
             id: "gh".into(),
             connection: "github".into(),
-            actors: vec!["8".into()],
-            path: vec!["42".into()],
+            actors: vec!["alice".into()],
+            path: vec!["fixture/sample".into()],
             target: "superagent:default".into(),
             enabled: true,
             require_addressed: false,
@@ -754,6 +877,19 @@ pub(super) async fn exercise() -> Result<()> {
         ..Default::default()
     };
     let mut cfg = settings.config("default")?;
+    assert_eq!(cfg.bindings[0].path, ["42"]);
+    assert_eq!(cfg.bindings[0].actors, ["8"]);
+    assert_eq!(settings.github.member(" @Alice ")?, "8");
+    assert!(settings.github.member("8").is_err());
+    let mut wrong = settings.clone();
+    wrong.bindings[0].actors = vec!["bob".into()];
+    assert!(wrong.config("default").is_err());
+    let mut wrong = settings.clone();
+    wrong.bindings[0].path = vec!["fixture/another".into()];
+    assert!(wrong.config("default").is_err());
+    let mut wrong = settings.clone();
+    wrong.project_actors = "mallory".into();
+    assert!(wrong.config("default").is_err());
     cfg.state_root = Some(dir.path().join("state"));
     let main = Arc::new(Script {
         write: true,
@@ -770,9 +906,10 @@ pub(super) async fn exercise() -> Result<()> {
     let io = service.io.clone();
     let mut hooks = Hooks::configured(&[])?;
     hooks.senders.push(("device", Arc::new(LocalSender)));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
-    let job = tokio::spawn(service.serve(hooks, listener, stop.clone()));
+    github::exercise_intake(&settings.github, &cfg, &service.io.queue).await?;
+    let job = tokio::spawn(service.serve(hooks, None, stop.clone()));
     let live = Live {
+        github: None,
         attempts: Default::default(),
         host: host.clone(),
         io: io.clone(),
@@ -863,7 +1000,10 @@ pub(super) async fn exercise() -> Result<()> {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     let diff = request(Action::Diff { ticket }).await?;
-    assert_eq!(diff["can_publish"], true, "{diff}");
+    assert_eq!(
+        diff["can_publish"], false,
+        "a disconnected account cannot publish"
+    );
     assert!(diff["patch"].as_str().unwrap().contains("+new file"));
     let (_, tree) = host
         .verified_worktree(&host.snapshot()?.tickets[0].assignment)
@@ -874,7 +1014,7 @@ pub(super) async fn exercise() -> Result<()> {
         .args(["diff", "--cached", "--quiet"])
         .status()?
         .success());
-    tokio::fs::write(tree.join("new.txt"), "changed").await?;
+
     let revision = diff["revision"].as_u64().unwrap();
     let digest = diff["digest"].as_str().unwrap();
     let err = request(Action::Publish {
@@ -884,8 +1024,7 @@ pub(super) async fn exercise() -> Result<()> {
     })
     .await
     .unwrap_err();
-    assert!(err.to_string().contains("current eligible diff"));
-    tokio::fs::write(tree.join("new.txt"), "new file").await?;
+    assert!(err.to_string().contains("GitHub connection required"));
     delivery::exercise(&host, &io.queue, ticket, revision, digest, dir.path()).await?;
     request(Action::Pause {
         version: 3,
@@ -923,5 +1062,69 @@ pub(super) async fn exercise() -> Result<()> {
         .await?;
     assert_eq!(v["settings"]["enabled"], false);
     assert_eq!(v["settings"]["version"], 5);
+    Ok(())
+}
+
+/// Read-only provider check. The instance has no driver, sender or model.
+#[tokio::test]
+#[ignore = "requires gh-agent or gh, OBF_TEST_GITHUB_REPOSITORY and OBF_TEST_GITHUB_MEMBER"]
+async fn github_poll_probe() -> Result<()> {
+    openbitfun_services_core::tls_provider::ensure_ring_crypto_provider();
+    let dir = tempfile::tempdir()?;
+    let manager = Manager::restore(dir.path().to_owned()).await?;
+    let settings = Settings {
+        bindings: vec![Binding {
+            id: "probe".into(),
+            connection: "github".into(),
+            actors: vec![std::env::var("OBF_TEST_GITHUB_MEMBER")?],
+            path: vec![std::env::var("OBF_TEST_GITHUB_REPOSITORY")?],
+            target: "superagent:default".into(),
+            enabled: true,
+            require_addressed: true,
+            reply: false,
+        }],
+        ..Default::default()
+    };
+    let verified = manager
+        .handle(serde_json::from_value(json!({
+            "action":"check_github","settings":settings
+        }))?)
+        .await?;
+    assert!(verified["account"]["login"].is_string());
+    assert!(!dir.path().join("default.profile.json").exists());
+    let mut resolved = settings;
+    resolved.github.verified = Some(serde_json::from_value(verified)?);
+    resolved.bindings[0].path[0] = resolved
+        .github
+        .verified
+        .as_ref()
+        .unwrap()
+        .repositories
+        .values()
+        .next()
+        .unwrap()
+        .full_name
+        .clone();
+    let cfg = resolved.config("default")?;
+    let mut hooks = managed_hooks(&cfg)?;
+    let connection = resolved.github.attach(&cfg, &mut hooks).await?.unwrap();
+    assert!(hooks.senders.is_empty() && hooks.github.is_none());
+    let queue = Queue::open(dir.path(), "default")?;
+    let stop = CancellationToken::new();
+    let job = tokio::spawn(connection.clone().run(queue, stop.clone()));
+    let result = tokio::time::timeout(Duration::from_secs(90), async {
+        loop {
+            let health = connection.health.read().await.clone();
+            if health["state"] != "starting" {
+                break health;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    })
+    .await;
+    stop.cancel();
+    job.await??;
+    let health = result?;
+    ensure!(health["state"] == "ready", "{health}");
     Ok(())
 }
