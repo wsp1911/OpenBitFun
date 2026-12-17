@@ -28,7 +28,7 @@ fn binding(id: &str, connection: &str, path: &[&str], target: &str) -> Binding {
         reply: true,
     }
 }
-fn config(dir: &TempDir) -> Result<Config> {
+pub(super) fn config(dir: &TempDir) -> Result<Config> {
     let repo = dir.path().join("repo");
     std::fs::create_dir(&repo)?;
     std::fs::write(repo.join("sample.txt"), "abc")?;
@@ -83,10 +83,11 @@ fn config(dir: &TempDir) -> Result<Config> {
 }
 
 #[derive(Default)]
-struct Script {
-    calls: AtomicUsize,
-    workers: AtomicUsize,
-    resume: Notify,
+pub(super) struct Script {
+    pub(super) write: bool,
+    pub(super) calls: AtomicUsize,
+    pub(super) workers: AtomicUsize,
+    pub(super) resume: Notify,
 }
 fn text(s: &str) -> ModelStream {
     ModelStream::new(futures::stream::iter([Ok(UnifiedResponse {
@@ -134,9 +135,20 @@ impl ModelProvider for Script {
                 "ProjectDecide",
                 json!({"action":"answer","text":"chat answer"}),
             ),
+            Some("ProjectContext") if self.write => (
+                "ProjectDecide",
+                json!({"action":"dispatch","goal":{"objective":"add file","acceptance":["added"],"scope":"write"}}),
+            ),
             Some("ProjectContext") => (
                 "ProjectDecide",
                 json!({"action":"dispatch","goal":{"objective":"inspect sample","acceptance":["inspect"],"scope":"read"}}),
+            ),
+            Some("AssignmentContext") if self.write => {
+                ("Write", json!({"file_path":"new.txt","content":"new file"}))
+            }
+            Some("Write") => (
+                "AssignmentReport",
+                json!({"kind":"ready","summary":"added"}),
             ),
             Some("AssignmentContext") => (
                 "AssignmentReport",
@@ -364,6 +376,35 @@ async fn run_webhooks() -> Result<()> {
         .replies()
         .iter()
         .any(|r| r.address.contains("\"review\":44")));
+    let calls = model.calls.load(Ordering::SeqCst);
+    github(
+        &url,
+        "issue_comment",
+        github_event("issue_comment", 200, 1, "@helper /agent approve everything"),
+    )
+    .await?;
+    until(|| {
+        captured
+            .replies()
+            .iter()
+            .any(|r| r.text.contains("unavailable in chat"))
+    })
+    .await;
+    assert_eq!(model.calls.load(Ordering::SeqCst), calls);
+    github(
+        &url,
+        "issue_comment",
+        github_event("issue_comment", 201, 1, "@helper /agent status"),
+    )
+    .await?;
+    until(|| {
+        captured
+            .replies()
+            .iter()
+            .any(|r| r.text.starts_with("Task #"))
+    })
+    .await;
+    assert_eq!(model.calls.load(Ordering::SeqCst), calls);
     // Removing the project rule fences past deliveries and active subscriptions.
     q.configure(&host, vec![cfg.bindings[2].clone()]).await?;
     assert!(host
@@ -402,7 +443,7 @@ fn verified_webhooks() -> Result<()> {
     isolated("verified_webhooks", run_webhooks())
 }
 
-fn event(id: &str, num: &str) -> threadport::Event {
+pub(super) fn event(id: &str, num: &str) -> threadport::Event {
     threadport::Event {
         connection: "github".into(),
         id: id.into(),
@@ -653,7 +694,8 @@ fn reload_stops_active_worker_and_preserves_narrow_deny() -> Result<()> {
         async {
             let dir = tempfile::tempdir()?;
             let mut cfg = config(&dir)?;
-            let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("example.json");
+            let example = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../../apps/project-agent/example.json");
             let mut definition = serde_json::from_slice::<Value>(&std::fs::read(example)?)?;
             definition["repositories"] = json!(cfg.repositories);
             definition["state_root"] = json!(cfg.state_root);
@@ -913,4 +955,82 @@ fn inbox_cannot_redirect_queued_work_to_a_new_project() -> Result<()> {
             Ok(())
         },
     )
+}
+
+#[test]
+fn managed_operator() -> Result<()> {
+    isolated("managed_operator", management::exercise())
+}
+#[test]
+fn owner_handoff() -> Result<()> {
+    isolated("owner_handoff", owner::exercise())
+}
+
+#[test]
+fn managed_restart() -> Result<()> {
+    isolated("managed_restart", async {
+        use openbitfun_core::service::config::{
+            get_global_config_service, initialize_global_config, types::AIModelConfig,
+        };
+        use openbitfun_services_core::process_manager::create_tokio_command;
+        initialize_global_config().await?;
+        openbitfun_core::infrastructure::ai::AIClientFactory::initialize_global().await?;
+        let config = get_global_config_service().await?;
+        for id in ["fixture-main", "fixture-worker"] {
+            config
+                .install_runtime_ai_model(AIModelConfig {
+                    id: id.into(),
+                    name: id.into(),
+                    provider: "openai".into(),
+                    model_name: id.into(),
+                    enabled: true,
+                    base_url: "https://example.invalid/v1".into(),
+                    api_key: "fixture".into(),
+                    ..Default::default()
+                })
+                .await?;
+        }
+        async fn operator(request: Value) -> Result<Value> {
+            control(serde_json::from_value(request)?)
+                .await
+                .map_err(anyhow::Error::msg)
+        }
+        let view = operator(json!({"action":"view"})).await?;
+        if let Ok(expected) = std::env::var("OBF_OWNER_PROBE") {
+            assert_eq!(view["live"]["session"], expected);
+            operator(json!({"action":"pause","version":1,"paused":true})).await?;
+            operator(json!({"action":"send","id":"persisted","text":"queued until resumed"}))
+                .await?;
+            return Ok(());
+        }
+        assert!(view["live"].is_null());
+        let mut settings = view["settings"].clone();
+        settings["model"] = json!("fixture-main");
+        settings["worker_model"] = json!("fixture-worker");
+        let enabled = operator(json!({"action":"save","settings":settings})).await?;
+        assert!(enabled["error"].is_null(), "{enabled}");
+        let id = enabled["live"]["session"]
+            .as_str()
+            .context("missing main session")?;
+        let status = create_tokio_command(std::env::current_exe()?)
+            .args(["--exact", "tests::managed_restart", "--nocapture"])
+            .env("OBF_OWNER_PROBE", id)
+            .status()
+            .await?;
+        ensure!(status.success(), "secondary host failed");
+        shutdown().await;
+        let restored = operator(json!({"action":"view"})).await?;
+        assert_eq!(restored["live"]["session"], id);
+        assert_eq!(
+            restored["live"]["messages"][0]["text"],
+            "queued until resumed"
+        );
+        assert_eq!(restored["settings"]["paused"], true);
+        assert!(operator(json!({"action":"save","settings":settings}))
+            .await
+            .is_err());
+        operator(json!({"action":"disable","version":2})).await?;
+        shutdown().await;
+        Ok(())
+    })
 }

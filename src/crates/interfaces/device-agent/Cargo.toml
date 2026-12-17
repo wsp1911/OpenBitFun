@@ -1,0 +1,38 @@
+[package]
+name = "openbitfun-device-agent"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish = false
+description = "Device-local SuperAgent instance with a GitHub and Feishu inbox"
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+fs2.workspace = true
+openbitfun-core = { path = "../../assembly/core", features = ["project-agent"] }
+openbitfun-agent = { path = "../../assembly/agent", features = ["in-process"] }
+openbitfun-services-core = { path = "../../services/services-core", features = ["tls-provider", "json-io", "process-runtime"] }
+rusqlite = { workspace = true, features = ["bundled"] }
+serde = { workspace = true, features = ["derive"] }
+serde_json.workspace = true
+sha2.workspace = true
+tempfile.workspace = true
+threadport.workspace = true
+threadport-sqlite.workspace = true
+threadport-webhooks.workspace = true
+tokio = { workspace = true, features = ["fs", "io-util", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
+uuid.workspace = true
+
+[dev-dependencies]
+aes.workspace = true
+base64.workspace = true
+cbc.workspace = true
+futures.workspace = true
+hex.workspace = true
+hmac.workspace = true
+reqwest = { workspace = true, features = ["json"] }
+
+[lints]
+workspace = true

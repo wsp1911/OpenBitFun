@@ -162,7 +162,11 @@ impl InstanceHost {
     ) -> Result<openbitfun_agent::Agent> {
         let worker = matches!(id.authority, Authority::Worker(_));
         let mut builder = AgentBuilder::from_provider(Provider {
-            model: self.0.model.clone(),
+            model: if worker {
+                self.0.worker_model.clone()
+            } else {
+                self.0.model.clone()
+            },
             worker,
             admitted,
         })

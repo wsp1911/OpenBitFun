@@ -15,3 +15,16 @@ CREATE TABLE IF NOT EXISTS ordinary(
 CREATE INDEX IF NOT EXISTS session_jobs ON ordinary(state,target);
 CREATE TABLE IF NOT EXISTS sources(
     connection TEXT PRIMARY KEY, identity TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS messages(
+    seq INTEGER PRIMARY KEY, delivery TEXT NOT NULL, role TEXT NOT NULL,
+    body TEXT NOT NULL, origin TEXT, ticket INTEGER, UNIQUE(delivery,role));
+CREATE TRIGGER IF NOT EXISTS on_report AFTER INSERT ON reports WHEN NEW.report <> 'session'
+BEGIN
+    UPDATE messages SET ticket=NEW.ticket WHERE delivery=NEW.delivery AND NEW.ticket IS NOT NULL;
+    INSERT OR IGNORE INTO messages(delivery,role,body,ticket)
+        VALUES(NEW.delivery,'main/' || NEW.report,NEW.body,NEW.ticket);
+END;
+CREATE TABLE IF NOT EXISTS deliveries(
+    ticket INTEGER NOT NULL, revision INTEGER NOT NULL, digest TEXT NOT NULL UNIQUE,
+    repository TEXT NOT NULL, slug TEXT NOT NULL, branch TEXT NOT NULL, sha TEXT NOT NULL, number INTEGER,
+    url TEXT, PRIMARY KEY(ticket,revision), UNIQUE(repository,number));

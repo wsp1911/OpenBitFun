@@ -12,6 +12,7 @@
 | `app-server-protocol` | behavior-light App Server method、wire DTO、错误、事件和 protocol role | [AGENTS.md](app-server/AGENTS.md) |
 | `app-server-client` | transport-agnostic 类型化 App Server client 和事件分发 | [AGENTS.md](app-server/AGENTS.md) |
 | `app-server` | 生产 App Server handler 注册、生命周期和 owner-to-wire adapter | [AGENTS.md](app-server/AGENTS.md) |
+| `device-agent` | 桌面端、CLI daemon 和独立回调程序共用的设备 SuperAgent 宿主 | [README](../../apps/project-agent/README.md) |
 | `sdk-host` | 版本化的本地 Agent SDK Host 协议与连接用例；进程启动和 stdio framing 仍由 `src/apps/sdk-host` 负责 | — |
 
 ## 放置规则

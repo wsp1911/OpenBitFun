@@ -12,7 +12,7 @@ pub(crate) struct Queue(Arc<Mutex<Bridge>>);
 
 pub(crate) struct Bridge {
     pub queue: Store,
-    journal: Connection,
+    pub(crate) journal: Connection,
     target: String,
     _owner: std::fs::File,
 }
@@ -119,9 +119,17 @@ impl Bridge {
             return Ok(false);
         };
         if work.target == self.target {
+            if self.operator_query(host, &work)? {
+                return Ok(true);
+            }
             if let Err(error) = self.stage(host, &work) {
                 match error.downcast_ref::<engine::Error>() {
-                    Some(engine::Error::Forbidden | engine::Error::Invalid(_)) => {
+                    Some(
+                        engine::Error::Forbidden
+                        | engine::Error::Invalid(_)
+                        | engine::Error::Stale
+                        | engine::Error::Conflict,
+                    ) => {
                         self.queue.fail(&work, now())?;
                         eprintln!("Instance rejected delivery {}", work.id);
                         return Ok(true);
@@ -148,6 +156,58 @@ impl Bridge {
         Ok(true)
     }
 
+    // A connector can ask about its own conversation. It never receives
+    // operator authority, even when an external actor also has a project grant.
+    fn operator_query(&mut self, host: &InstanceHost, w: &Work) -> Result<bool> {
+        let e = &w.event;
+        if !e.addressed || e.connection == "device" {
+            return Ok(false);
+        }
+        let mut words = e.text.split_whitespace().peekable();
+        if words.peek().is_some_and(|s| s.starts_with('@')) {
+            words.next();
+        }
+        if words.next() != Some("/agent") {
+            return Ok(false);
+        }
+        let s = host.snapshot()?;
+        let actor = format!("{}:{}", e.connection, e.actor);
+        if !s.policy.actors.contains(&actor) || !w.can_reply {
+            self.queue.fail(w, now())?;
+            return Ok(true);
+        }
+        let origin = thread(&e.connection, &e.path)?;
+        let message = if words.next() == Some("status") && words.next().is_none() {
+            let ticket: Option<u64> = self
+                .journal
+                .query_row(
+                    "SELECT m.ticket FROM messages m JOIN agent_inputs a USING(delivery)
+                 WHERE m.origin=? AND m.role=? AND m.ticket IS NOT NULL
+                 AND a.revoked=0 ORDER BY m.seq DESC LIMIT 1",
+                    params![origin, actor],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            let current = s.tickets.iter().find(|t| {
+                Some(t.assignment.ticket) == ticket
+                    && s.policy
+                        .project
+                        .as_ref()
+                        .is_some_and(|g| g.id == t.assignment.project && g.actors.contains(&actor))
+            });
+            match current {
+                Some(t) => format!("Task #{} · {:?} · revision {}", t.assignment.ticket, t.phase, t.revision),
+                None => "No confirmed task for your messages in this thread. Check the device SuperAgent panel.".into(),
+            }
+        } else {
+            "Operator actions are unavailable in chat. Open the device SuperAgent panel. Use /agent status to check this thread.".into()
+        };
+        // Persist before acknowledging. Recovery flushes only a confirmed delivery.
+        self.intent(&w.id, "control", &message, None)?;
+        self.queue.complete(w, now(), &receipt(&w.id), None)?;
+        Ok(true)
+    }
+
     pub(crate) fn stage(&mut self, host: &InstanceHost, w: &Work) -> Result<()> {
         ensure!(w.target == self.target, "delivery target mismatch");
         let e = &w.event;
@@ -158,8 +218,37 @@ impl Bridge {
             [&w.id],
             |r| r.get(0),
         )?;
-        if withdrawn || !host.snapshot()?.policy.actors.contains(&actor) {
+        let snapshot = host.snapshot()?;
+        if withdrawn || !snapshot.policy.actors.contains(&actor) {
             return Err(engine::Error::Forbidden.into());
+        }
+        if e.connection == "github" && e.path.len() >= 2 {
+            let linked: Option<u64> = self
+                .journal
+                .query_row(
+                    "SELECT ticket FROM deliveries WHERE repository=? AND number=?",
+                    params![e.path[0], e.path[1]],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if let Some(ticket) = linked {
+                if !snapshot.tickets.iter().any(|t| {
+                    t.assignment.ticket == ticket
+                        && !matches!(t.phase, engine::Phase::Stopping | engine::Phase::Stopped)
+                        && snapshot.policy.project.as_ref().is_some_and(|g| {
+                            g.id == t.assignment.project && g.actors.contains(&actor)
+                        })
+                }) {
+                    return Err(engine::Error::Forbidden.into());
+                }
+                host.submit(
+                    &format!("review/{}", w.id),
+                    Command::Link {
+                        thread: thread(&e.connection, &e.path)?,
+                        ticket,
+                    },
+                )?;
+            }
         }
         let request = Incoming {
             delivery: w.id.clone(),
@@ -169,11 +258,16 @@ impl Bridge {
             addressed: e.addressed,
             can_reply: w.can_reply,
         };
+        let origin = request.thread.clone();
         let ack = host.submit(&format!("stage/{}", w.id), Command::Receive(request))?;
         ensure!(ack == Receipt::Staged, "unexpected instance receipt");
         self.journal.execute(
             "INSERT OR IGNORE INTO agent_inputs(delivery,actor,can_reply) VALUES(?,?,?)",
             params![w.id, actor, w.can_reply],
+        )?;
+        self.journal.execute(
+            "INSERT OR IGNORE INTO messages(delivery,role,body,origin) VALUES(?,?,?,?)",
+            params![w.id, actor, e.text, origin],
         )?;
         Ok(())
     }
@@ -203,6 +297,10 @@ impl Bridge {
             // A follow-up withdraws unsent reviews of the earlier ticket state.
             // Keep the outbox ID so an in-flight send can still be reconciled.
             if let Receipt::Ticket(ticket) = confirmed {
+                self.journal.execute(
+                    "UPDATE messages SET ticket=? WHERE delivery=?",
+                    params![ticket, id],
+                )?;
                 self.journal
                     .execute("UPDATE reports SET abandoned=1 WHERE ticket=?", [ticket])?;
             }
@@ -243,7 +341,7 @@ impl Bridge {
                 "expected unique nonempty binding IDs"
             );
             ensure!(
-                matches!(rule.connection.as_str(), "github" | "feishu"),
+                matches!(rule.connection.as_str(), "github" | "feishu" | "device"),
                 "unsupported connection"
             );
             ensure!(
@@ -401,6 +499,12 @@ impl Bridge {
         let Some((id, key, body)) = item else {
             return Ok(false);
         };
+        if key == "control" {
+            let state = self.queue.delivery_status(&id)?;
+            if !state.revoked && !matches!(state.state.as_str(), "done" | "failed") {
+                return Ok(false);
+            }
+        }
         let outbox = if self.allowed(&id)? {
             Some(self.queue.report(&id, &key, &body)?)
         } else {
@@ -501,7 +605,7 @@ impl Bridge {
             },
         )?;
         let mut allowed = !abandoned && self.allowed(&delivery)?;
-        if allowed && report != "session" {
+        if allowed && report != "session" && report != "control" {
             let snapshot = host.snapshot()?;
             if let Some(ticket) = ticket {
                 allowed = snapshot.tickets.iter().any(|t| {
@@ -533,6 +637,41 @@ impl Bridge {
         );
         Ok(())
     }
+    pub(crate) fn overview(&mut self) -> Result<serde_json::Value> {
+        use serde_json::json;
+        let messages = self
+            .journal
+            .prepare(
+                "SELECT seq,delivery,role,body,origin,ticket FROM messages
+             ORDER BY seq DESC LIMIT 50",
+            )?
+            .query_map([], |r| {
+                Ok(json!({
+                    "seq":r.get::<_,i64>(0)?,
+                    "id":r.get::<_,String>(1)?,
+                    "role":r.get::<_,String>(2)?,
+                    "text":r.get::<_,String>(3)?,
+                    "origin":r.get::<_,Option<String>>(4)?,
+                    "ticket":r.get::<_,Option<i64>>(5)?
+                }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        let deliveries = self
+            .journal
+            .prepare("SELECT ticket,revision,sha,branch,url FROM deliveries ORDER BY rowid DESC")?
+            .query_map([], |r| {
+                Ok(json!({
+                    "ticket":r.get::<_,i64>(0)?,
+                    "revision":r.get::<_,i64>(1)?,
+                    "sha":r.get::<_,String>(2)?,
+                    "branch":r.get::<_,String>(3)?,
+                    "url":r.get::<_,Option<String>>(4)?
+                }))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(json!({"messages":messages,"channels":self.diagnostics()?,"deliveries":deliveries}))
+    }
+
     pub(crate) fn diagnostics(&mut self) -> Result<serde_json::Value> {
         self.queue.recover_sends(now())?;
         let uncertain = self

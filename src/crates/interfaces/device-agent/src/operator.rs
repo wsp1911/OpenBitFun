@@ -1,4 +1,4 @@
-//! Only a local operator can approve a concrete file request. Never interpret
+//! Only an authenticated operator can approve a concrete file request. Never interpret
 //! external mentions, replies or model text as host commands.
 use super::*;
 use engine::{Claim, Command, Outcome, Run};
@@ -9,7 +9,8 @@ use tokio::sync::{oneshot, Mutex};
 pub(crate) struct LocalIo {
     pub queue: Queue,
     pub interactive: bool,
-    pub pending: Mutex<HashMap<String, oneshot::Sender<bool>>>,
+    pub console_enabled: bool,
+    pub pending: Mutex<HashMap<String, (serde_json::Value, oneshot::Sender<bool>)>>,
 }
 
 #[async_trait]
@@ -21,14 +22,14 @@ impl InstanceIo for LocalIo {
         let (tx, rx) = oneshot::channel();
         {
             let mut pending = self.pending.lock().await;
-            pending.retain(|_, sender| !sender.is_closed());
-            pending.insert(req.request_id.clone(), tx);
+            pending.retain(|_, (_, sender)| !sender.is_closed());
+            let details = serde_json::json!({"permission":req.request_id,"ticket":run.assignment.ticket,
+            "action":req.action,"resources":req.resources,"details":req.display_metadata});
+            if self.console_enabled {
+                eprintln!("{details}");
+            }
+            pending.insert(req.request_id.clone(), (details, tx));
         }
-        eprintln!(
-            "{}",
-            serde_json::json!({"permission":req.request_id,"ticket":run.assignment.ticket,
-            "action":req.action,"resources":req.resources,"details":req.display_metadata})
-        );
         let approved = matches!(
             tokio::time::timeout(Duration::from_secs(120), rx).await,
             Ok(Ok(true))
@@ -60,7 +61,7 @@ impl LocalIo {
         );
         match args.as_slice() {
             ["approve" | "reject", key] => {
-                let tx = self
+                let (_, tx) = self
                     .pending
                     .lock()
                     .await
@@ -102,7 +103,7 @@ impl LocalIo {
         }
         Ok(())
     }
-    async fn resolve(&self, id: &str, outcome: threadport::Outcome) -> Result<()> {
+    pub(crate) async fn resolve(&self, id: &str, outcome: threadport::Outcome) -> Result<()> {
         let id = id.to_owned();
         self.queue
             .run(move |b| Ok(b.queue.reconcile(&id, outcome, store::now(), 1)?))
