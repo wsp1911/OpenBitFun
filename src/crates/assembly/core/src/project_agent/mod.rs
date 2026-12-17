@@ -1,4 +1,4 @@
-//! Embedded, local project agent. Only the owning host may supply authenticated
+//! Embedded, device-local agent instance. Only the owning host may supply authenticated
 //! inputs, operator actions and file permissions. No public command surface.
 use crate::runtime_ownership::CoreRuntimeOwnership;
 use anyhow::{anyhow, ensure, Context, Result};
@@ -10,7 +10,7 @@ use openbitfun_agent::{CancellationToken, ModelProvider, PermissionRequest};
 use openbitfun_services_core::json_store::JsonFileStore;
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::HashMap,
+    collections::{BTreeMap, HashMap},
     fs::File,
     path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard},
@@ -27,9 +27,9 @@ mod tests;
 mod workspace;
 
 /// Trusted application callbacks. An inspection must never send a message.
-/// The host keeps external receipts keyed by project and effect ID.
+/// The host keeps external receipts keyed by instance and effect ID.
 #[async_trait::async_trait]
-pub trait ProjectIo: Send + Sync {
+pub trait InstanceIo: Send + Sync {
     async fn approve_file(&self, _run: &Run, _request: &PermissionRequest) -> bool {
         false
     }
@@ -37,17 +37,18 @@ pub trait ProjectIo: Send + Sync {
 }
 
 #[derive(Clone)]
-pub struct ProjectHost(Arc<Inner>);
-type Project = Engine<SqliteStore>;
+pub struct InstanceHost(Arc<Inner>);
+type Coordinator = Engine<SqliteStore>;
 
 struct Inner {
     _lock: File,
     ownership: CoreRuntimeOwnership,
     root: PathBuf,
     binding: Binding,
-    engine: Mutex<Project>,
+    configured_project: Option<String>,
+    engine: Mutex<Coordinator>,
     model: Arc<dyn ModelProvider>,
-    io: Arc<dyn ProjectIo>,
+    io: Arc<dyn InstanceIo>,
     notify: Notify,
     active: Mutex<HashMap<Id, CancellationToken>>,
     main: tokio::sync::Mutex<()>,
@@ -57,8 +58,10 @@ struct Inner {
 #[derive(Serialize, Deserialize)]
 struct Binding {
     version: u32,
-    project: String,
-    repository: PathBuf,
+    instance: String,
+    // Retain historical resource identities for inspection and cancellation.
+    // Only the current policy grants execution authority.
+    repositories: BTreeMap<String, PathBuf>,
     main_session: String,
 }
 
@@ -70,105 +73,153 @@ fn now() -> u64 {
 }
 const LEASE_MS: u64 = 600_000;
 
-impl ProjectHost {
+impl InstanceHost {
     /// Resolve a previously approved product model through the existing factory.
     /// Configuration changes require fresh approval from the owning application.
     pub async fn open_configured(
         root: &Path,
-        repository: &Path,
-        project: &str,
+        instance: &str,
+        repositories: &BTreeMap<String, PathBuf>,
         policy: Policy,
         model_id: &str,
         fingerprint: &str,
-        io: Arc<dyn ProjectIo>,
+        io: Arc<dyn InstanceIo>,
     ) -> Result<Self> {
         let factory = crate::infrastructure::ai::get_global_ai_client_factory().await?;
         let model = factory
             .get_client_by_approved_binding(model_id, fingerprint)
             .await?;
-        Self::open_local(root, repository, project, policy, model, io).await
+        Self::open_local(root, instance, repositories, policy, model, io).await
     }
 
     /// Use a private data directory outside all checkouts. One exclusive driver
-    /// per project root. Sessions additionally take their native writer locks.
+    /// per instance root. Sessions additionally take their native writer locks.
     pub async fn open_local(
         root: &Path,
-        repository: &Path,
-        project: &str,
+        instance: &str,
+        repositories: &BTreeMap<String, PathBuf>,
         policy: Policy,
         model: Arc<dyn ModelProvider>,
-        io: Arc<dyn ProjectIo>,
+        io: Arc<dyn InstanceIo>,
     ) -> Result<Self> {
         ensure!(
-            root.is_absolute() && repository.is_absolute(),
-            "local absolute paths required"
+            root.is_absolute() && !instance.trim().is_empty(),
+            "absolute instance directory and identity required"
         );
-        let repository = std::fs::canonicalize(repository)?;
-        let git = crate::service::git::GitService::resolve_worktree_repository(&repository)
-            .await
-            .map_err(|e| anyhow!("local Git repository required: {e}"))?;
+        let configured_project = policy.project.as_ref().map(|grant| grant.id.clone());
         ensure!(
-            repository == git.query_path && git.worktree_git_marker.exists(),
-            "expected local repository root"
+            repositories.keys().eq(configured_project.iter()),
+            "configure exactly the repository named in the project grant"
         );
-        let ownership = CoreRuntimeOwnership::embedded(
-            &crate::infrastructure::get_path_manager_arc(),
-            "project-agent",
-        );
-        ownership.ensure_local_workspace(&repository)?;
         tokio::fs::create_dir_all(root).await?;
         let root = std::fs::canonicalize(root)?;
-        ensure!(
-            !root.starts_with(&repository),
-            "private state must be outside the repository"
-        );
+        let workspace = root.join("workspace");
+        let mut verified = BTreeMap::new();
+        for (id, source) in repositories {
+            ensure!(source.is_absolute(), "absolute repository path required");
+            let repository = std::fs::canonicalize(source)?;
+            ensure!(
+                !root.starts_with(&repository) && !repository.starts_with(&root),
+                "instance state and repository must be separate"
+            );
+            let git = crate::service::git::GitService::resolve_worktree_repository(&repository)
+                .await
+                .map_err(|e| anyhow!("local Git repository required: {e}"))?;
+            ensure!(
+                repository == git.query_path && git.worktree_git_marker.exists(),
+                "expected local repository root"
+            );
+            verified.insert(id.clone(), repository);
+        }
         let lock = File::options()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(root.join("host.lock"))?;
-        fs2::FileExt::try_lock_exclusive(&lock).context("project host already running")?;
+        fs2::FileExt::try_lock_exclusive(&lock).context("agent instance already running")?;
         let path = root.join("binding.json");
-        let db = root.join("project.sqlite");
-        let binding = match JsonFileStore.read_optional::<Binding>(&path).await? {
-            Some(b) => {
+        let db = root.join("instance.sqlite");
+        let saved = JsonFileStore.read_optional::<Binding>(&path).await?;
+        if let Some(b) = &saved {
+            ensure!(
+                b.version == 1 && b.instance == instance,
+                "agent instance mismatch"
+            );
+            ensure!(
+                db.is_file() && db.metadata()?.len() > 0 && workspace.is_dir(),
+                "incomplete instance state"
+            );
+            engine::Store::read(&SqliteStore::open(&db)?, instance)
+                .context("missing or invalid instance record")?;
+            for (id, repo) in &verified {
                 ensure!(
-                    b.version == 1 && b.repository == repository && b.project == project,
-                    "project binding mismatch"
+                    b.repositories.get(id).is_none_or(|p| p == repo),
+                    "project ID already bound to a different repository"
                 );
-                ensure!(
-                    db.is_file() && db.metadata()?.len() > 0,
-                    "project database missing"
-                );
-                engine::Store::read(&SqliteStore::open(&db)?, project)
-                    .context("missing or invalid project record")?;
-                b
             }
-            None => {
-                ensure!(!db.exists(), "missing binding for existing project");
-                let main = root.join("main");
-                tokio::fs::create_dir_all(&main).await?;
-                let session =
-                    native::create_session(&root, &main, model.clone(), "Project orchestrator")
-                        .await?;
-                let b = Binding {
-                    version: 1,
-                    project: project.into(),
-                    repository,
-                    main_session: session,
-                };
-                let _ = Engine::open(SqliteStore::open(&db)?, project, policy.clone())?;
-                JsonFileStore.write_atomic_strict(&path, &b).await?;
-                b
-            }
+        } else {
+            ensure!(
+                !db.exists() && !root.join("project.sqlite").exists(),
+                "missing instance binding or incompatible state"
+            );
+            tokio::fs::create_dir_all(&workspace).await?;
+        }
+        ensure!(
+            std::fs::canonicalize(&workspace)? == workspace,
+            "invalid instance workspace"
+        );
+        // Runtime ownership follows actual session workspaces. The source checkout
+        // is only a baseline for WorktreeService, never a session working directory.
+        let ownership = CoreRuntimeOwnership::embedded(
+            &crate::infrastructure::get_path_manager_arc(),
+            "project-agent",
+        );
+        ownership.ensure_local_workspace(&workspace)?;
+        let mut binding = match saved {
+            Some(b) => b,
+            None => Binding {
+                version: 1,
+                instance: instance.into(),
+                repositories: BTreeMap::new(),
+                main_session: native::create_session(
+                    &root,
+                    &workspace,
+                    model.clone(),
+                    "SuperAgent",
+                )
+                .await?,
+            },
         };
-        let engine = Engine::open(SqliteStore::open(db)?, project, policy)?;
+        let mut engine = Engine::open(SqliteStore::open(db)?, instance, policy.clone())?;
+        let stored = engine.snapshot()?.policy;
+        ensure!(
+            stored == policy || policy.version > stored.version,
+            "policy changes require a higher version"
+        );
+        if !path.exists()
+            || verified
+                .keys()
+                .any(|id| !binding.repositories.contains_key(id))
+        {
+            binding.repositories.extend(verified);
+            JsonFileStore.write_atomic_strict(&path, &binding).await?;
+        }
+        // Apply removals before reconciling any previously running worker.
+        if stored != policy {
+            engine.handle(
+                &format!("startup/policy/{}", policy.version),
+                Authority::Operator,
+                Command::SetPolicy(policy),
+                now(),
+            )?;
+        }
         let host = Self(Arc::new(Inner {
             _lock: lock,
             ownership,
             root,
             binding,
+            configured_project,
             engine: Mutex::new(engine),
             model,
             io,
@@ -180,14 +231,20 @@ impl ProjectHost {
         host.reconcile_running().await?;
         Ok(host)
     }
+    pub fn instance_id(&self) -> &str {
+        &self.0.binding.instance
+    }
+    pub fn main_workspace(&self) -> PathBuf {
+        self.0.root.join("workspace")
+    }
     pub fn main_session(&self) -> &str {
         &self.0.binding.main_session
     }
-    fn engine(&self) -> Result<MutexGuard<'_, Project>> {
+    fn engine(&self) -> Result<MutexGuard<'_, Coordinator>> {
         self.0
             .engine
             .lock()
-            .map_err(|_| anyhow!("project engine unavailable"))
+            .map_err(|_| anyhow!("instance engine unavailable"))
     }
     pub fn snapshot(&self) -> Result<Snapshot> {
         Ok(self.engine()?.snapshot()?)
@@ -206,6 +263,15 @@ impl ProjectHost {
     /// model identities cannot be injected through this port.
     pub fn submit(&self, id: &str, command: Command) -> Result<Receipt> {
         ensure!(!id.trim().is_empty(), "empty request ID");
+        if let Command::SetPolicy(policy) = &command {
+            ensure!(
+                policy
+                    .project
+                    .as_ref()
+                    .is_none_or(|g| Some(&g.id) == self.0.configured_project.as_ref()),
+                "project not registered for this instance"
+            );
+        }
         let authority = match command {
             Command::Receive(_)
             | Command::Confirm { .. }
@@ -268,7 +334,7 @@ impl ProjectHost {
             .0
             .driver
             .try_lock()
-            .context("project driver already active")?;
+            .context("instance driver already active")?;
         let mut jobs = JoinSet::new();
         let mut result = self.dispatch(&shutdown, &mut jobs).await;
         // Do not drop unrelated turns when a sibling reports a host error.
@@ -391,7 +457,7 @@ impl ProjectHost {
 }
 
 struct Active {
-    host: ProjectHost,
+    host: InstanceHost,
     id: Id,
 }
 impl Drop for Active {

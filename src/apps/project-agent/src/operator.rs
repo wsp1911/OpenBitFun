@@ -13,7 +13,7 @@ pub(crate) struct LocalIo {
 }
 
 #[async_trait]
-impl ProjectIo for LocalIo {
+impl InstanceIo for LocalIo {
     async fn approve_file(&self, run: &Run, req: &PermissionRequest) -> bool {
         if !self.interactive {
             return false;
@@ -52,7 +52,7 @@ impl ProjectIo for LocalIo {
 }
 
 impl LocalIo {
-    async fn command(&self, host: &ProjectHost, line: &str) -> Result<()> {
+    async fn command(&self, host: &InstanceHost, line: &str) -> Result<()> {
         let args = line.split_whitespace().collect::<Vec<_>>();
         const USAGE: &str = concat!(
             "Expected reload, status, skip DELIVERY, stop TICKET, ",
@@ -73,7 +73,12 @@ impl LocalIo {
                 let channels = self.queue.run(|b| b.diagnostics()).await?;
                 eprintln!(
                     "{}",
-                    serde_json::json!({"project":host.snapshot()?,"channels":channels})
+                    serde_json::json!({
+                        "instance":host.snapshot()?,
+                        "main_session":host.main_session(),
+                        "workspace":host.main_workspace(),
+                        "channels":channels
+                    })
                 );
             }
             ["skip", id] => {
@@ -105,7 +110,7 @@ impl LocalIo {
     }
     pub(crate) async fn console(
         &self,
-        host: ProjectHost,
+        host: InstanceHost,
         stop: CancellationToken,
         config: Config,
         path: PathBuf,

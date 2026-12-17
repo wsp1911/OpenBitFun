@@ -601,22 +601,24 @@ Multi-tenancy uses account slots instead of processes per account:
 
 A turn survives disconnects: frontends are observers, jobs belong to their targets, write-ahead steps reconcile through target status after a restart, and cancelling a turn never cancels its jobs.
 
-## 11. 本机项目主会话和 Worker
+## 11. 本机 SuperAgent 实例和 Worker
 
-`openbitfun-core` 的可选 feature `project-agent` 提供 [ProjectHost](../../src/crates/assembly/core/src/project_agent/mod.rs)。
+`openbitfun-core` 的可选 feature `project-agent` 提供 [InstanceHost](../../src/crates/assembly/core/src/project_agent/mod.rs)。
 这是应用内嵌入入口。桌面和 CLI 默认不启动该服务，账号级 Cloud SuperAgent 的开关和调度策略保持独立。
 [superagent-engine](https://github.com/wsp1911/superagent-engine) 负责工单、租约、授权与幂等回执，
-Core 负责连接 Git、存储和原生会话。每个项目使用独立的私有数据根和一个逻辑主会话，每代派工使用独立的 Worker 会话。
+Core 负责连接 Git、存储和原生会话。每个实例使用独立的私有数据根和一个逻辑主会话，每代派工使用独立的 Worker 会话。
+实例 ID 决定存储、租约、运行身份和渠道绑定。主会话在实例的 `workspace/` 下运行，可在没有项目授权时对话。
+每个实例可授权一个本机项目。引擎将项目 ID 写入派工，宿主按 ID 解析登记的仓库。Runtime 只对主会话和 Worker 实际运行的工作区持有所有权，多个实例可使用同一仓库作为基线。
 两种角色都通过 `openbitfun-agent/in-process` 在当前进程执行。它们使用独立的会话存储目录，不会进入普通会话列表。
 
 ### 应用接入
 
-1. 宿主先确认本机 Git 仓库根目录，并为每个项目和信息可见范围选择独立的仓库外数据目录。只把允许共享会话历史的渠道绑定到同一项目。
+1. 宿主为每个实例选择独立的仓库外数据目录。只把允许共享会话历史的渠道绑定到同一实例。实例策略和项目授权共同限制派工。
    `open_configured` 通过已初始化的 `AIClientFactory` 核验已批准的模型 ID 与配置指纹。`open_local` 接受宿主提供的 `ModelProvider`。
    宿主应保护私有目录，其中包含会话、明文请求、权限记录与工单数据。
-2. 实现 `ProjectIo`，单独运行 `serve`。用克隆的句柄执行 `submit` 和 `snapshot`。
+2. 实现 `InstanceIo`，单独运行 `serve`。用克隆的句柄执行 `submit` 和 `snapshot`。
    宿主认证来源并提交 `Receive`，在来源确认接收后提交 `Confirm`。只有可信宿主能构造操作员命令。
-   `ProjectIo::reply` 接收原交付 ID，以项目与动作 ID 去重，遇到 `Inspect` 只能核对既有投递。
+   `InstanceIo::reply` 接收原交付 ID，以实例与动作 ID 去重，遇到 `Inspect` 只能核对既有投递。
 3. 主会话只向模型提供四个项目工具。Worker 只获得本轮范围内的三个派工工具、Read 和按写权限选择的 Write。
    宿主只放行当前角色已注册的内部协议调用，实际执行时再检查原生 Session、Turn 和引擎身份。
    每次文件访问都通过原生权限邮箱，交由 `approve_file` 逐次决定，默认拒绝。没有 Shell、自动 MCP、Git 推送或自动发布权限。
@@ -630,8 +632,8 @@ Core 负责连接 Git、存储和原生会话。每个项目使用独立的私�
 在首次请求模型前，宿主持久化原生 Session、Turn 和输入水位。重新打开时通过原生记录核对仍处于运行中的轮次。
 已完成但缺少终结报告的任务进入 `AwaitingReport`。无法证明终态时保留相应名额，`reconcile_running` 返回待核对的轮次。
 已经领取的动作需等原租约过期后才能进入核对。缺失资源回执、未结算的原生工具日志或结果未知的外发操作需要宿主进一步处理，不能直接补跑。
-项目宿主只接收本地路径。可选的 [项目收件箱](../../src/apps/project-agent/README.md) 在应用边界嵌入 Threadport，接收 GitHub 和飞书回调。
-同一地址只绑定一个项目或命名普通会话。引擎确认前核对连接器接收回执，回帖通过稳定的交付与报告 ID 进入发件箱，平台回执单独记录。
+实例宿主只接收本地路径。可选的 [实例收件箱](../../src/apps/project-agent/README.md) 在应用边界嵌入 Threadport，接收 GitHub 和飞书回调。
+同一地址只绑定一个实例或命名普通会话。引擎确认前核对连接器接收回执，回帖通过稳定的交付与报告 ID 进入发件箱，平台回执单独记录。
 该入口尚未接通 SSH、Docker、Fleet、Detached Dispatch、OBP 远程控制或前端控制面。
 
 以下测试使用隔离的宿主目录和临时 Git 仓库。最后一条显式调用指定配置中的主模型，可能产生模型费用。测试接收器只在内存中收集回帖。
