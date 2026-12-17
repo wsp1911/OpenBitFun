@@ -45,7 +45,7 @@ export const optionalDependencyFeatureOwnerRules = [
       { depName: 'tempfile', ownerFeatures: ['offline-renderer'] },
       { depName: 'image', ownerFeatures: ['pet-packages', 'workspace-icons'] },
       { depName: 'zip', ownerFeatures: ['pet-packages'] },
-      { depName: 'uuid', ownerFeatures: ['offline-renderer', 'pet-packages', 'resource-capacity', 'workspace-icons'] },
+      { depName: 'uuid', ownerFeatures: ['offline-renderer', 'pet-packages', 'resource-capacity', 'workspace-icons', 'workspace-writer'] },
       { depName: 'aes-gcm', ownerFeatures: ['credential-vault'] },
       { depName: 'anyhow', ownerFeatures: ['offline-renderer', 'credential-vault', 'dispatch-workspace', 'workspace-runtime', 'workspace-transfer', 'session-recovery'] },
       { depName: 'async-trait', ownerFeatures: ['permission', 'workspace-runtime'] },
@@ -64,7 +64,7 @@ export const optionalDependencyFeatureOwnerRules = [
       { depName: 'git2', ownerFeatures: ['session-git'] },
       { depName: 'globset', ownerFeatures: ['workspace-instructions'] },
       { depName: 'ignore', ownerFeatures: ['filesystem'] },
-      { depName: 'cap-std', ownerFeatures: ['workspace-reader'] },
+      { depName: 'cap-std', ownerFeatures: ['workspace-reader', 'workspace-writer'] },
       { depName: 'libc', ownerFeatures: ['credential-vault', 'local-storage', 'process-runtime', 'workspace-reader'] },
       { depName: 'rand', ownerFeatures: ['credential-vault'] },
       {
@@ -165,9 +165,13 @@ export const optionalDependencyFeatureOwnerRules = [
   },
   {
     crateName: 'core',
+    reviewedAggregateFeatures: ['project-agent'],
     reason:
       'openbitfun-core product/runtime optional dependencies must stay owned by explicit feature gates',
     dependencies: [
+      { depName: 'superagent-engine', ownerFeatures: ['project-agent'] },
+      { depName: 'superagent-sqlite', ownerFeatures: ['project-agent'] },
+      { depName: 'schemars', ownerFeatures: ['project-agent'] },
       { depName: 'axum', ownerFeatures: ['mcp-runtime'] },
       { depName: 'base64', ownerFeatures: ['agent-runtime', 'dispatch-store', 'ssh-remote'] },
       { depName: 'htmd', ownerFeatures: ['agent-runtime'] },
@@ -480,7 +484,7 @@ export const capabilityContractDependencyRules = [
           capabilityForwarder('web-tools', 'web-search-port'),
         ],
         [],
-        ['external-sources', 'mcp-runtime', 'opencode-plugin-host', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-browser-web', 'tools-mcp'],
+        ['external-sources', 'mcp-runtime', 'opencode-plugin-host', 'project-agent', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-browser-web', 'tools-mcp'],
       )],
       ['openbitfun-desktop', capabilityConsumer([
         capabilityEdge(['agent-api', 'permission', 'workspace-ports']),
@@ -591,6 +595,7 @@ export const capabilityContractDependencyRules = [
           'opencode-plugin-host',
           'plugin-runtime',
           'product-search',
+          'project-agent',
           'product-full',
           'ptc-runtime',
           'remote-connect',
@@ -707,7 +712,7 @@ export const capabilityContractDependencyRules = [
           capabilityForwarder('ai-adapter-runtime', 'account-routing'),
         ],
         ['agent-runtime', 'ai-adapter-runtime'],
-        ['external-sources', 'function-agents', 'model-catalog', 'mcp-runtime', 'opencode-plugin-host', 'plugin-runtime', 'product-search', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-mcp', 'tools-image-generation'],
+        ['external-sources', 'function-agents', 'model-catalog', 'mcp-runtime', 'opencode-plugin-host', 'plugin-runtime', 'product-search', 'project-agent', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-mcp', 'tools-image-generation'],
       )],
       ['openbitfun-desktop', capabilityConsumer([
         capabilityEdge(['agent-runtime']),
@@ -1473,6 +1478,34 @@ export const coreClosedFeatureProfileRules = [
     ],
     exact: true,
     reason: 'tools-agent-control must compose only session, subagent, planning, scheduled-job and NativeUI card tools',
+  },
+  {
+    manifestPath: 'src/crates/assembly/core/Cargo.toml',
+    featureName: 'project-agent',
+    requiredFeatureRefs: [
+      'agent-runtime',
+      'git',
+      'openbitfun-agent/in-process',
+      'dep:superagent-engine',
+      'dep:superagent-sqlite',
+      'dep:schemars',
+      'openbitfun-services-core/workspace-writer',
+    ],
+    exact: true,
+    // Inherited from the existing agent-runtime owner of WorktreeService.
+    allowedTransitiveFeatureRefs: [
+      'ai-adapter-runtime', 'filesystem', 'local-storage', 'process-runtime',
+      'terminal', 'workspace-runtime', 'product-capabilities', 'runtime-services',
+      'tool-packs', 'tools-basic', 'tools-agent-control', 'workspace-search', 'scheduled-jobs',
+    ],
+    reason: 'project-agent must use the embedded role runtime and managed worktrees only',
+  },
+  {
+    manifestPath: 'src/crates/services/services-core/Cargo.toml',
+    featureName: 'workspace-writer',
+    requiredFeatureRefs: ['dep:cap-std', 'dep:uuid'],
+    exact: true,
+    reason: 'workspace-writer only needs directory capabilities and temporary file identities',
   },
   {
     manifestPath: 'src/crates/assembly/core/Cargo.toml',

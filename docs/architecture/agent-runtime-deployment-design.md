@@ -600,3 +600,42 @@ Multi-tenancy uses account slots instead of processes per account:
 - Every change is persisted before the next step as AES-256-GCM records under a per-account data key wrapped by the server master key (`store.rs`), so unloading or restarting loses nothing. Deleting an account's data removes the wrapped key first (crypto-shred). This protects disks and backups, not against the operator of the running process.
 
 A turn survives disconnects: frontends are observers, jobs belong to their targets, write-ahead steps reconcile through target status after a restart, and cancelling a turn never cancels its jobs.
+
+## 11. 本机项目主会话和 Worker
+
+`openbitfun-core` 的可选 feature `project-agent` 提供 [ProjectHost](../../src/crates/assembly/core/src/project_agent/mod.rs)。
+这是应用内嵌入入口。桌面和 CLI 默认不启动该服务，账号级 Cloud SuperAgent 的开关和调度策略保持独立。
+[superagent-engine](https://github.com/wsp1911/superagent-engine) 负责工单、租约、授权与幂等回执，
+Core 负责连接 Git、存储和原生会话。每个项目使用独立的私有数据根和一个逻辑主会话，每代派工使用独立的 Worker 会话。
+两种角色都通过 `openbitfun-agent/in-process` 在当前进程执行。它们使用独立的会话存储目录，不会进入普通会话列表。
+
+### 应用接入
+
+1. 宿主先确认本机 Git 仓库根目录，并为每个项目和信息可见范围选择独立的仓库外数据目录。只把允许共享会话历史的渠道绑定到同一项目。
+   `open_configured` 通过已初始化的 `AIClientFactory` 核验已批准的模型 ID 与配置指纹。`open_local` 接受宿主提供的 `ModelProvider`。
+   宿主应保护私有目录，其中包含会话、明文请求、权限记录与工单数据。
+2. 实现 `ProjectIo`，单独运行 `serve`。用克隆的句柄执行 `submit` 和 `snapshot`。
+   宿主认证来源并提交 `Receive`，在来源确认接收后提交 `Confirm`。只有可信宿主能构造操作员命令。
+   `ProjectIo::reply` 接收原交付 ID，以项目与动作 ID 去重，遇到 `Inspect` 只能核对既有投递。
+3. 主会话只向模型提供四个项目工具。Worker 只获得本轮范围内的三个派工工具、Read 和按写权限选择的 Write。
+   宿主只放行当前角色已注册的内部协议调用，实际执行时再检查原生 Session、Turn 和引擎身份。
+   每次文件访问都通过原生权限邮箱，交由 `approve_file` 逐次决定，默认拒绝。没有 Shell、自动 MCP、Git 推送或自动发布权限。
+4. `WorktreeService` 按派工申请带 claim 的托管 worktree，基线来自创建时的 HEAD，关闭复制本地改动。
+   复用时检查原始回执、claim、仓库、路径和基线。停止任务不会自动删除工作成果。宿主可通过 `attempts` 定位交付，确认完成交接后再通过 worktree owner 释放相应 claim。
+5. 关闭时取消 `serve` 的 shutdown token 并等待已启动任务结束。需要中断具体 Worker 时先提交 `Stop`，等待 `Stopped`。
+   同一私有目录只允许一个宿主持有写锁。不要将主会话的模型资源排在全部 Worker 之后。
+
+### 恢复与限制
+
+在首次请求模型前，宿主持久化原生 Session、Turn 和输入水位。重新打开时通过原生记录核对仍处于运行中的轮次。
+已完成但缺少终结报告的任务进入 `AwaitingReport`。无法证明终态时保留相应名额，`reconcile_running` 返回待核对的轮次。
+已经领取的动作需等原租约过期后才能进入核对。缺失资源回执、未结算的原生工具日志或结果未知的外发操作需要宿主进一步处理，不能直接补跑。
+项目宿主只接收本地路径。此入口尚未接通 SSH、Docker、Fleet、Detached Dispatch、IM、GitHub 或前端控制面。
+
+以下测试使用隔离的宿主目录和临时 Git 仓库。最后一条显式调用指定配置中的主模型，可能产生模型费用。测试接收器只在内存中收集回帖。
+
+```sh
+cargo test --locked -p openbitfun-core --no-default-features --features project-agent --lib project_agent::tests::
+cargo test --locked -p openbitfun-services-core --no-default-features --features workspace-writer --lib workspace_writer::
+OBF_AGENT_TEST_CONFIG=/path/to/app.json cargo test --locked -p openbitfun-core --no-default-features --features project-agent --lib project_agent::tests::live_model -- --ignored
+```

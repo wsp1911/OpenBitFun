@@ -1223,6 +1223,46 @@ impl WorktreeService {
         Ok((summaries, changed))
     }
 
+    /// Inspect an existing receipt without creating a tree or reacquiring a released claim.
+    #[cfg(feature = "project-agent")]
+    pub(crate) async fn inspect_claim(
+        project: &Path,
+        request: &str,
+        owner: &str,
+    ) -> Result<Option<WorktreeCreateResult>, WorktreeError> {
+        let context = Self::repository_context(project).await?;
+        let lock = repository_lock(&context.common_git_dir);
+        let _guard = lock.lock().await;
+        let _process_guard = Self::acquire_repository_process_lock(&context).await?;
+        let mut registry = Self::load_registry(&context).await?;
+        let Some(receipt) = registry.receipts.get(request) else {
+            return Ok(None);
+        };
+        let id = match receipt {
+            WorktreeOperationReceipt::Create {
+                worktree_id,
+                claimed_by: Some(claim),
+                copy_local_changes: false,
+                ..
+            } if claim == owner
+                && registry.worktrees.iter().any(|w| {
+                    w.worktree_id == *worktree_id && w.claimed_by.as_deref() == Some(owner)
+                }) =>
+            {
+                worktree_id.clone()
+            }
+            _ => {
+                return Err(error(
+                    WorktreeErrorCode::RequestConflict,
+                    "Worktree ownership mismatch",
+                ))
+            }
+        };
+        Self::create_result_for_id(&context, &mut registry, &id, false)
+            .await
+            .map(Some)
+    }
+
     async fn create_result_for_id(
         context: &RepositoryContext,
         registry: &mut WorktreeRegistry,
