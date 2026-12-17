@@ -58,6 +58,7 @@ windows = { workspace = true, optional = true }
 libc = { workspace = true, optional = true }
 
 [features]
+workspace-writer = ["dep:cap-std", "dep:uuid"]
 workspace-reader = ["dep:cap-std", "dep:libc", "tokio/fs", "tokio/rt"]
 asar = []
 installed-apps = ["dep:windows", "windows/Win32_Foundation", "windows/Win32_System_Registry"]

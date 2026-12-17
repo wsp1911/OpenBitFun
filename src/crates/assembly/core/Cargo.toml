@@ -10,6 +10,9 @@ name = "openbitfun_core"
 crate-type = ["rlib"]
 
 [dependencies]
+superagent-engine = { workspace = true, optional = true }
+superagent-sqlite = { workspace = true, optional = true }
+schemars = { workspace = true, features = ["derive"], optional = true }
 # Inherit shared dependencies from workspace
 tokio = { workspace = true, features = ["fs", "sync"] }
 tokio-util = { workspace = true, optional = true }
@@ -208,6 +211,15 @@ product-full = [
 # records out of the developer's real user data directory. Enable only from
 # `[dev-dependencies]`; it is not part of any product assembly.
 test-support = []
+project-agent = [
+    "agent-runtime",
+    "git",
+    "openbitfun-agent/in-process",
+    "dep:superagent-engine",
+    "dep:superagent-sqlite",
+    "dep:schemars",
+    "openbitfun-services-core/workspace-writer",
+]
 # Core compatibility facade and concrete product Agent Runtime assembly. This
 # owns the existing agent/session/tool lifecycle, not app presentation or
 # external ecosystem discovery.

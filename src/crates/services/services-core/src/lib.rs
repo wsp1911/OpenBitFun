@@ -122,6 +122,8 @@ pub mod workspace_reader;
 pub mod workspace_text;
 #[cfg(feature = "workspace-transfer")]
 pub mod workspace_transfer;
+#[cfg(feature = "workspace-writer")]
+pub mod workspace_writer;
 
 #[cfg(feature = "asar")]
 pub mod asar;
