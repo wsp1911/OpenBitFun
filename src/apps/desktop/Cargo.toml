@@ -12,6 +12,7 @@ name = "openbitfun_desktop_lib"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+openbitfun-device-agent = { path = "../../crates/interfaces/device-agent" }
 openbitfun-computer-use = { path = "../../crates/services/computer-use" }
 openbitfun-miniapp-ipc = { path = "../../crates/adapters/miniapp-ipc" }
 openbitfun-services-core = { path = "../../crates/services/services-core", features = ["file-text-encoding", "pet-packages", "local-storage", "installed-apps"] }

@@ -82,9 +82,13 @@ impl InstanceHost {
         .await
         .map_err(|e| anyhow!("prepare assignment: {e:?}"))?;
         let path = self.validate_tree(repository, &result).await?;
-        let session =
-            native::create_session(&self.0.root, &path, self.0.model.clone(), "Project worker")
-                .await?;
+        let session = native::create_session(
+            &self.0.root,
+            &path,
+            self.0.worker_model.clone(),
+            "Project worker",
+        )
+        .await?;
         let resources = Resources {
             session,
             workspace: Some(result.worktree.path),
@@ -95,6 +99,14 @@ impl InstanceHost {
             .await?;
         Ok(resources)
     }
+    /// Resolve only a current, granted assignment through its original Git claim.
+    pub async fn verified_worktree(&self, assignment: &Assignment) -> Result<(Resources, PathBuf)> {
+        self.check_target(assignment)?;
+        self.resources(assignment)
+            .await?
+            .context("worker has no worktree")
+    }
+
     pub(super) async fn resources(&self, a: &Assignment) -> Result<Option<(Resources, PathBuf)>> {
         let Some(resources) = JsonFileStore
             .read_optional::<Resources>(&self.resource_path(a))

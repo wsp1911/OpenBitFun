@@ -6044,6 +6044,7 @@ dependencies = [
  "openbitfun-computer-use",
  "openbitfun-core",
  "openbitfun-core-types",
+ "openbitfun-device-agent",
  "openbitfun-events",
  "openbitfun-link",
  "openbitfun-obp",
@@ -6296,6 +6297,7 @@ dependencies = [
  "openbitfun-computer-use",
  "openbitfun-core",
  "openbitfun-core-types",
+ "openbitfun-device-agent",
  "openbitfun-events",
  "openbitfun-link",
  "openbitfun-miniapp-ipc",
@@ -6328,6 +6330,36 @@ dependencies = [
  "which",
  "windows 0.61.3",
  "zip 4.6.1",
+]
+
+[[package]]
+name = "openbitfun-device-agent"
+version = "2.0.0"
+dependencies = [
+ "aes",
+ "anyhow",
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "cbc",
+ "fs2",
+ "futures",
+ "hex",
+ "hmac",
+ "openbitfun-agent",
+ "openbitfun-core",
+ "openbitfun-services-core",
+ "reqwest 0.13.4",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "threadport",
+ "threadport-sqlite",
+ "threadport-webhooks",
+ "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -6732,28 +6764,8 @@ dependencies = [
 name = "openbitfun-project-agent"
 version = "2.0.0"
 dependencies = [
- "aes",
  "anyhow",
- "async-trait",
- "axum",
- "base64 0.22.1",
- "cbc",
- "fs2",
- "futures",
- "hex",
- "hmac",
- "openbitfun-agent",
- "openbitfun-core",
- "openbitfun-services-core",
- "reqwest 0.13.4",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "tempfile",
- "threadport",
- "threadport-sqlite",
- "threadport-webhooks",
+ "openbitfun-device-agent",
  "tokio",
 ]
 

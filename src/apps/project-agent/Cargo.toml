@@ -7,32 +7,9 @@ publish = false
 description = "Device-local SuperAgent instance with a GitHub and Feishu inbox"
 
 [dependencies]
+openbitfun-device-agent = { path = "../../crates/interfaces/device-agent" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 anyhow.workspace = true
-async-trait.workspace = true
-axum.workspace = true
-fs2.workspace = true
-openbitfun-core = { path = "../../crates/assembly/core", features = ["project-agent"] }
-openbitfun-agent = { path = "../../crates/assembly/agent", features = ["in-process"] }
-openbitfun-services-core = { path = "../../crates/services/services-core", features = ["tls-provider", "json-io"] }
-rusqlite = { workspace = true, features = ["bundled"] }
-serde = { workspace = true, features = ["derive"] }
-serde_json.workspace = true
-threadport.workspace = true
-threadport-sqlite.workspace = true
-threadport-webhooks.workspace = true
-tokio = { workspace = true, features = ["fs", "macros", "net", "rt-multi-thread", "signal", "sync", "time"] }
-
-[dev-dependencies]
-aes.workspace = true
-base64.workspace = true
-cbc.workspace = true
-futures.workspace = true
-hex.workspace = true
-hmac.workspace = true
-reqwest = { workspace = true, features = ["json"] }
-sha2.workspace = true
-tempfile.workspace = true
-openbitfun-services-core = { path = "../../crates/services/services-core", features = ["process-runtime"] }
 
 [lints]
 workspace = true

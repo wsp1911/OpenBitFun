@@ -3,6 +3,7 @@ members = [
     "src/apps/cli",
     "src/apps/sdk-host",
     "src/apps/project-agent",
+    "src/crates/interfaces/device-agent",
     "src/apps/desktop",
     "src/apps/server",
     "src/apps/relay-server",

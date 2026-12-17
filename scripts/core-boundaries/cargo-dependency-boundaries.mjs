@@ -344,7 +344,7 @@ function reqwestDependencyFeatureReferences(references) {
 }
 
 const REQWEST_PACKAGE_PROFILES = new Map([
-  ['openbitfun-project-agent', {
+  ['openbitfun-device-agent', {
     dependencyFeatures: ['json'],
     kind: 'dev',
     optional: false,
@@ -593,7 +593,7 @@ const THIRD_PARTY_CAPABILITY_PROFILES = new Map([
       // The shared OBP crate's listeners (feature `server`): JSON routes and
       // the WebSocket upgrade, for the desktop backend and the CLI host.
       ['openbitfun-obp', dependencyProfile(['json', 'ws'], { optional: true })],
-      ['openbitfun-project-agent', dependencyProfile(['json'])],
+      ['openbitfun-device-agent', dependencyProfile(['json'])],
       ['openbitfun-miniapp-market-server', dependencyProfile(['json'])],
       ['openbitfun-miniapp-market-service', dependencyProfile(['json'])],
       ['openbitfun-relay-server', dependencyProfile([])],
@@ -1650,6 +1650,7 @@ export function findProductEntrypointCoreFeatureViolations(
       'workspace-icons',
       'tools-pages',
       ...acpActiveCoreFeatures,
+      'project-agent', // Device-scoped operator commands and daemon instance driver.
       'decision-model-credentials',
       'i18n-runtime',
       'plugin-runtime',
