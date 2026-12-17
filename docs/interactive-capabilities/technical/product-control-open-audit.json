@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "7c73c1192a112c6107053cc4babdcc6099d0197505f9f3af4c96843fbc493156",
-  "count": 150,
+  "catalogDigest": "629fbc5e48d0edecdd39033eb36801224e72b2725de5090ceb1cfcb847e2f229",
+  "count": 151,
   "reasonCounts": {
     "externalAuth": 3,
     "secretEntry": 6,
     "unstructuredInteraction": 115,
-    "visualSelection": 26
+    "visualSelection": 27
   },
   "entries": [
     {
@@ -296,6 +296,22 @@
       },
       "evidence": [
         "command:reveal_session_storage_directory"
+      ]
+    },
+    {
+      "capabilityId": "feature.agents",
+      "itemId": "device-agent",
+      "titleZh": "管理设备上的 SuperAgent",
+      "titleEn": "Manage a device SuperAgent",
+      "reasonCode": "visualSelection",
+      "reasonZh": "设备授权、文件审批和发布需要用户在设备菜单中直接操作。",
+      "reasonEn": "Device grants, write approval and publication require direct user interaction in the device menu.",
+      "presentationTarget": {
+        "kind": "action",
+        "actionId": "surface.agents.open"
+      },
+      "evidence": [
+        "command:device_agent_control"
       ]
     },
     {

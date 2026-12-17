@@ -13,6 +13,7 @@ import { localizeHostError, tr } from "./i18n";
 import { removeAccountDevice, saveDeviceAlias } from "./accountDevicesStore";
 import { controllerPort } from "./controller/controllerPort";
 import type { DeviceTreeNode } from "./deviceTree";
+import { DeviceAgentSheet, openDeviceAgent } from "./scenes/DeviceAgentPanel";
 import { DeviceJobsSheet, deviceJobsAvailable, openDeviceJobs } from "./scenes/DeviceJobsPanel";
 import { openNewWorkspaceModal, openSshConnectionModal } from "./sshRemoteStore";
 import { activeWorkspaceId, navigateScene, selectDeviceContext } from "./state";
@@ -187,6 +188,11 @@ export function deviceMenuItems(node: DeviceTreeNode): DropdownMenuItem[] {
       },
     );
   }
+  items.push({
+    id: `device-agent-${id}`, icon: "inbox", label: tr("deviceAgent.title"),
+    accessibilityLabel: `device-agent-${id}`, disabled: unreachable,
+    onSelect: () => openDeviceAgent(fleetActive() ? node.deviceId : "", node.name),
+  });
   // The jobs this computer sent: controller-local commands, so only this desktop draws them.
   if ((node.isClient || !fleetActive()) && !controllerPort() && !compactLayout() && deviceJobsAvailable()) {
     items.push({
@@ -345,6 +351,7 @@ export function DeviceActionDialogs(): JSX.Element {
   return (
     <>
       <DeviceRenameDialog />
+      <DeviceAgentSheet />
       <UpdateDialog />
       <If when={!controllerPort()}>
         <DeviceJobsSheet />

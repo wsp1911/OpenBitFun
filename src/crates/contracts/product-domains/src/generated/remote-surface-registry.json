@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "fnv1a64:fb5affd7ba3d4221",
+  "digest": "fnv1a64:67f88a2cdf25c458",
   "capabilities": {
     "ids": [
       "model_routing_v1",
@@ -1815,6 +1815,17 @@
       "cliPeer": {
         "kind": "unsupported",
         "reason": "the controller keeps this command; peer hosts refuse it before dispatch"
+      }
+    },
+    {
+      "id": "device_agent_control",
+      "surface": "tauri_command",
+      "remoteWorkspace": "WorkspaceAgnostic",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "handled"
       }
     },
     {
@@ -10194,6 +10205,12 @@
       "id": "desktop_external_control",
       "route": {
         "kind": "entry_local"
+      }
+    },
+    {
+      "id": "device_agent_control",
+      "route": {
+        "kind": "by_target"
       }
     },
     {

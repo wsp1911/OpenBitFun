@@ -4,7 +4,7 @@
   "title": "OpenBitFun Playbook",
   "origin": "https://playbook.openbitfun.com",
   "source": "src/shared/interactive-capabilities/catalog.json",
-  "digest": "7c73c1192a112c6107053cc4babdcc6099d0197505f9f3af4c96843fbc493156",
+  "digest": "629fbc5e48d0edecdd39033eb36801224e72b2725de5090ceb1cfcb847e2f229",
   "ownerDigest": "6b7e3ff34a3a8e35c5a10892053f247752d02963e535699ea4d58954aa500e0a",
   "searchAcceptance": [
     {
@@ -178,11 +178,11 @@
     "features": 24,
     "settings": 24,
     "userFacing": 48,
-    "documentedItems": 356,
+    "documentedItems": 357,
     "controlCoverage": {
       "direct": 138,
       "delegated": 68,
-      "interactive": 150,
+      "interactive": 151,
       "unsupported": 0
     }
   },
@@ -1557,6 +1557,7 @@
       "id": "feature.agents:query",
       "capabilityId": "feature.agents",
       "itemIds": [
+        "device-agent",
         "browse-agents",
         "custom-agent-create",
         "custom-agent-manage",
@@ -1984,6 +1985,52 @@
         "kind": "provider",
         "providerId": "agent-assistant-ops"
       },
+      "presentationTarget": {
+        "kind": "action",
+        "actionId": "surface.agents.open"
+      }
+    },
+    {
+      "id": "feature.agents:open:device-agent",
+      "capabilityId": "feature.agents",
+      "itemIds": [
+        "device-agent"
+      ],
+      "kind": "open",
+      "risk": "ui",
+      "executionHost": "presentationSurface",
+      "availability": {
+        "desktop": {
+          "available": true
+        },
+        "cli": {
+          "available": false,
+          "reason": "This delivery profile has no live presentation surface"
+        },
+        "peer": {
+          "available": true,
+          "requiredCapabilities": [
+            "product_control_v1",
+            "product_control_presentation_v1"
+          ]
+        },
+        "remoteControl": {
+          "available": true
+        },
+        "detachedDispatch": {
+          "available": false,
+          "reason": "This delivery profile has no live presentation surface"
+        }
+      },
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "openReason": "visualSelection",
       "presentationTarget": {
         "kind": "action",
         "actionId": "surface.agents.open"
@@ -27167,6 +27214,17 @@
       ],
       "items": [
         {
+          "id": "device-agent",
+          "titleZh": "管理设备上的 SuperAgent",
+          "titleEn": "Manage a device SuperAgent",
+          "control": {
+            "kind": "open",
+            "reasonCode": "visualSelection",
+            "reasonZh": "设备授权、文件审批和发布需要用户在设备菜单中直接操作。",
+            "reasonEn": "Device grants, write approval and publication require direct user interaction in the device menu."
+          }
+        },
+        {
           "id": "browse-agents",
           "titleZh": "按内置、个人、项目与外部来源分类浏览当前环境可用的全部智能体",
           "titleEn": "Browse built-in, personal, project, and external agents available in the current environment",
@@ -27553,6 +27611,8 @@
         "Create user-level custom modes or repo-specific project subagents (e.g., API reviewer, migration helper)",
         "Scope each agent’s exact tool groups, individual tools, Skills, and read-only guardrails",
         "Let the primary agent fan out bounded subtasks in parallel and synthesize their findings automatically",
+        "管理设备上的 SuperAgent",
+        "Manage a device SuperAgent",
         "按内置、个人、项目与外部来源分类浏览当前环境可用的全部智能体",
         "Browse built-in, personal, project, and external agents available in the current environment",
         "创建自定义主对话智能体，设定专属名称、职责说明与系统提示词",
