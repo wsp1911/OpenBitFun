@@ -2,6 +2,7 @@
 members = [
     "src/apps/cli",
     "src/apps/sdk-host",
+    "src/apps/project-agent",
     "src/apps/desktop",
     "src/apps/server",
     "src/apps/relay-server",
@@ -103,6 +104,10 @@ undocumented_unsafe_blocks = "warn"
 
 # Shared dependency versions to keep all crates aligned
 [workspace.dependencies]
+threadport = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
+threadport-sqlite = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
+threadport-webhooks = { git = "https://github.com/wsp1911/threadport", rev = "7fcba320836996bc7b0380e895be3b4ea711458b" }
+cbc = "0.1"
 superagent-engine = { git = "https://github.com/wsp1911/superagent-engine", rev = "758eefb7bb4adb28f5ec5075666fdc5a0ba6d574" }
 superagent-sqlite = { git = "https://github.com/wsp1911/superagent-engine", rev = "758eefb7bb4adb28f5ec5075666fdc5a0ba6d574" }
 obf-agent-core = { path = "third_party/agent-sdk/src/crates/core", default-features = false }
