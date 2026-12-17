@@ -48,6 +48,7 @@ struct Inner {
     configured_project: Option<String>,
     engine: Mutex<Coordinator>,
     model: Arc<dyn ModelProvider>,
+    worker_model: Arc<dyn ModelProvider>,
     io: Arc<dyn InstanceIo>,
     notify: Notify,
     active: Mutex<HashMap<Id, CancellationToken>>,
@@ -100,6 +101,26 @@ impl InstanceHost {
         repositories: &BTreeMap<String, PathBuf>,
         policy: Policy,
         model: Arc<dyn ModelProvider>,
+        io: Arc<dyn InstanceIo>,
+    ) -> Result<Self> {
+        Self::open_with_models(
+            root,
+            instance,
+            repositories,
+            policy,
+            model.clone(),
+            model,
+            io,
+        )
+        .await
+    }
+    pub async fn open_with_models(
+        root: &Path,
+        instance: &str,
+        repositories: &BTreeMap<String, PathBuf>,
+        policy: Policy,
+        model: Arc<dyn ModelProvider>,
+        worker_model: Arc<dyn ModelProvider>,
         io: Arc<dyn InstanceIo>,
     ) -> Result<Self> {
         ensure!(
@@ -222,6 +243,7 @@ impl InstanceHost {
             configured_project,
             engine: Mutex::new(engine),
             model,
+            worker_model,
             io,
             notify: Notify::new(),
             active: Mutex::default(),

@@ -31,6 +31,10 @@ pub(crate) struct Hooks {
     pub senders: Vec<(&'static str, Arc<dyn Transport>)>,
 }
 
+fn credential(key: &str) -> Result<String> {
+    env::var(key).with_context(|| format!("missing host environment variable {key}"))
+}
+
 impl Hooks {
     pub(crate) fn configured(rules: &[Binding]) -> Result<Self> {
         let mut hooks = Self {
@@ -46,28 +50,28 @@ impl Hooks {
                 .any(|r| r.connection == id && r.enabled && r.reply)
         };
         if enabled("github") {
-            let bot_id = env::var("GITHUB_BOT_ID")?.parse()?;
+            let bot_id = credential("GITHUB_BOT_ID")?.parse()?;
             hooks
                 .identities
                 .push(("github".into(), format!("{bot_id}")));
             let source = github::Github::new(
                 "github".into(),
-                env::var("GITHUB_WEBHOOK_SECRET")?,
-                env::var("GITHUB_BOT_LOGIN")?,
+                credential("GITHUB_WEBHOOK_SECRET")?,
+                credential("GITHUB_BOT_LOGIN")?,
                 bot_id,
             )?;
             if outbound("github") {
                 hooks.senders.push((
                     "github",
-                    Arc::new(source.sender(env::var("GITHUB_REPLY_TOKEN")?)?),
+                    Arc::new(source.sender(credential("GITHUB_REPLY_TOKEN")?)?),
                 ));
             }
             hooks.github = Some(Arc::new(source));
         }
         if enabled("feishu") {
-            let app = env::var("FEISHU_APP_ID")?;
-            let tenant = env::var("FEISHU_TENANT_KEY")?;
-            let bot = env::var("FEISHU_BOT_OPEN_ID")?;
+            let app = credential("FEISHU_APP_ID")?;
+            let tenant = credential("FEISHU_TENANT_KEY")?;
+            let bot = credential("FEISHU_BOT_OPEN_ID")?;
             hooks
                 .identities
                 .push(("feishu".into(), json!([app, tenant, bot]).to_string()));
@@ -76,13 +80,13 @@ impl Hooks {
                 app,
                 tenant,
                 bot,
-                env::var("FEISHU_ENCRYPT_KEY")?,
-                env::var("FEISHU_VERIFICATION_TOKEN")?,
+                credential("FEISHU_ENCRYPT_KEY")?,
+                credential("FEISHU_VERIFICATION_TOKEN")?,
             )?;
             if outbound("feishu") {
                 hooks.senders.push((
                     "feishu",
-                    Arc::new(source.sender(env::var("FEISHU_APP_SECRET")?)?),
+                    Arc::new(source.sender(credential("FEISHU_APP_SECRET")?)?),
                 ));
             }
             hooks.feishu = Some(Arc::new(source));

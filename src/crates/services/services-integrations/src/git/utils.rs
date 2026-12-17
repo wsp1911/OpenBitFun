@@ -562,3 +562,50 @@ mod review_git_output_tests {
         assert!(error.to_string().contains("8 MiB safety limit"));
     }
 }
+
+/// Materialize a reviewable immutable tree without writing the worktree's
+/// real index, HEAD or refs. The caller owns a fresh private index directory.
+pub async fn snapshot_worktree(
+    path: &str,
+    base: &str,
+    index: &str,
+) -> Result<(String, String), GitError> {
+    if !matches!(base.len(), 40 | 64)
+        || !base.bytes().all(|c| c.is_ascii_hexdigit())
+        || !Path::new(index).is_absolute()
+        || Path::new(index).exists()
+    {
+        return Err(GitError::CommandFailed(
+            "Expected commit ID and fresh index".into(),
+        ));
+    }
+    let env = [("GIT_INDEX_FILE", index)];
+    execute_git_hardened_command_with_env(
+        path,
+        &["-c", "core.hooksPath=/dev/null", "read-tree", base],
+        &env,
+    )
+    .await?;
+    execute_git_hardened_command_with_env(
+        path,
+        &["-c", "core.hooksPath=/dev/null", "add", "--all", "--", "."],
+        &env,
+    )
+    .await?;
+    let tree = execute_git_hardened_command_with_env(path, &["write-tree"], &env).await?;
+    let patch = execute_git_readonly_command(
+        path,
+        &[
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--no-color",
+            "--binary",
+            base,
+            tree.trim(),
+            "--",
+        ],
+    )
+    .await?;
+    Ok((tree.trim().to_owned(), patch))
+}

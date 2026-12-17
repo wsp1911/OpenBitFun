@@ -1,0 +1,927 @@
+//! Trusted device controls. No webhook or model can construct an operator request.
+use super::*;
+use engine::{Command, Phase};
+use openbitfun_services_core::json_store::JsonFileStore;
+use serde::Serialize;
+use serde_json::{json, Value};
+use sha2::{Digest, Sha256};
+use tokio::{sync::Mutex, task::JoinHandle};
+
+#[derive(Serialize, Deserialize)]
+pub struct DeviceAgentRequest {
+    #[serde(default = "default_instance")]
+    instance: String,
+    #[serde(flatten)]
+    action: Action,
+}
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+enum Action {
+    View,
+    Watch {
+        cursor: String,
+    },
+    Save {
+        settings: Settings,
+    },
+    Pause {
+        version: u64,
+        paused: bool,
+    },
+    Disable {
+        version: u64,
+    },
+    Send {
+        id: String,
+        text: String,
+        ticket: Option<u64>,
+    },
+    Stop {
+        ticket: u64,
+    },
+    Retry {
+        ticket: u64,
+        revision: u64,
+    },
+    Answer {
+        ticket: u64,
+        revision: u64,
+        text: String,
+    },
+    Permit {
+        id: String,
+        approve: bool,
+    },
+    Requeue {
+        effect: u64,
+        revision: u64,
+    },
+    Resolve {
+        id: String,
+        receipt: Option<String>,
+    },
+    Skip {
+        id: String,
+    },
+    Diff {
+        ticket: u64,
+    },
+    Publish {
+        ticket: u64,
+        revision: u64,
+        digest: String,
+    },
+    Reconcile {
+        ticket: u64,
+        revision: u64,
+    },
+}
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Settings {
+    version: u64,
+    enabled: bool,
+    paused: bool,
+    model: String,
+    worker_model: String,
+    workers: u32,
+    repository: String,
+    allow_write: bool,
+    project_actors: String,
+    port: u16,
+    bindings: Vec<Binding>,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            version: 0,
+            enabled: false,
+            paused: false,
+            model: "primary".into(),
+            worker_model: String::new(),
+            workers: 1,
+            repository: String::new(),
+            allow_write: false,
+            project_actors: String::new(),
+            port: 8787,
+            bindings: vec![],
+        }
+    }
+}
+
+impl Settings {
+    fn config(&self, instance: &str) -> Result<Config> {
+        ensure!(
+            !self.model.trim().is_empty() && self.workers > 0,
+            "model and positive worker count required"
+        );
+        let target = format!("superagent:{instance}");
+        let mut bindings = self.bindings.clone();
+        let mut actors = vec!["device:owner".to_string()];
+        let mut names = std::collections::HashSet::new();
+        let mut paths = std::collections::HashSet::new();
+        for b in &bindings {
+            ensure!(
+                paths.insert((&b.connection, &b.path)),
+                "duplicate binding path"
+            );
+            if b.connection == "github" {
+                ensure!(
+                    b.path.len() <= 3
+                        && b.path
+                            .iter()
+                            .chain(&b.actors)
+                            .all(|v| v.parse::<u64>().is_ok_and(|n| n > 0)),
+                    "GitHub paths and members require numeric IDs"
+                );
+            } else {
+                ensure!(
+                    b.path.len() <= 2,
+                    "expected Feishu chat ID and optional thread"
+                );
+            }
+            ensure!(
+                matches!(b.connection.as_str(), "github" | "feishu")
+                    && !b.path.is_empty()
+                    && b.path.iter().all(|s| !s.trim().is_empty())
+                    && !b.actors.is_empty()
+                    && b.actors.iter().all(|s| !s.trim().is_empty())
+                    && b.id != "device"
+                    && !b.id.trim().is_empty()
+                    && names.insert(&b.id),
+                "invalid channel, binding ID, path or actor allowlist"
+            );
+            ensure!(
+                b.target == target
+                    || b.target
+                        .strip_prefix("session:")
+                        .is_some_and(|s| !s.trim().is_empty()),
+                "invalid binding target"
+            );
+            if b.enabled && b.target == target {
+                actors.extend(b.actors.iter().map(|a| format!("{}:{a}", b.connection)));
+            }
+        }
+        actors.sort();
+        actors.dedup();
+        bindings.push(Binding {
+            id: "device".into(),
+            connection: "device".into(),
+            path: vec!["owner".into()],
+            target,
+            actors: vec!["owner".into()],
+            enabled: true,
+            require_addressed: true,
+            reply: true,
+        });
+        let mut repositories = BTreeMap::new();
+        let project = if self.repository.is_empty() {
+            ensure!(
+                !self.allow_write && self.project_actors.trim().is_empty(),
+                "project grant requires a repository"
+            );
+            None
+        } else {
+            ensure!(!self.repository.contains("://") && !self.repository.starts_with(r"\\") && !self.repository.starts_with("//") && Path::new(&self.repository).is_absolute(),
+                "SSH, Docker and detached execution are unsupported. Select a local Git root on the target device");
+            let root =
+                std::fs::canonicalize(&self.repository).context("local project unavailable")?;
+            let id = format!(
+                "git-{:x}",
+                Sha256::digest(root.to_str().context("invalid path")?.as_bytes())
+            );
+            repositories.insert(id.clone(), root);
+            let mut granted = vec!["device:owner".to_string()];
+            for actor in self
+                .project_actors
+                .split(',')
+                .map(str::trim)
+                .filter(|s| !s.is_empty())
+            {
+                ensure!(
+                    actors.iter().any(|a| a == actor),
+                    "project actor must belong to an enabled instance binding"
+                );
+                granted.push(actor.to_owned());
+            }
+            granted.sort();
+            granted.dedup();
+            Some(engine::ProjectGrant {
+                id,
+                actors: granted,
+                allow_write: self.allow_write,
+            })
+        };
+        Ok(Config {
+            instance: instance.into(),
+            state_root: None,
+            repositories,
+            port: self.port,
+            model: self.model.clone(),
+            bindings,
+            policy: engine::Policy {
+                version: self.version,
+                workers: self.workers,
+                actors,
+                allow_write: self.allow_write,
+                paused: self.paused,
+                project,
+            },
+        })
+    }
+}
+
+struct LocalSender;
+#[async_trait]
+impl webhooks::Transport for LocalSender {
+    async fn post(&self, reply: &threadport::Reply) -> threadport::Outcome {
+        // The journal trigger saved the response in the device feed atomically.
+        threadport::Outcome::Sent(format!("device/{}", reply.id))
+    }
+}
+struct Live {
+    // Engine history is fetched separately per ticket. Reuse it across
+    // unchanged long polls instead of rereading the full store for every row.
+    attempts: Mutex<BTreeMap<u64, (u64, Vec<engine::Attempt>)>>,
+    host: InstanceHost,
+    io: Arc<operator::LocalIo>,
+    stop: CancellationToken,
+    job: JoinHandle<Result<()>>,
+}
+impl Live {
+    async fn start(instance: &str, s: &Settings) -> Result<Self> {
+        let cfg = s.config(instance)?;
+        let mut hooks = Hooks::configured(&cfg.bindings)?;
+        hooks.senders.push(("device", Arc::new(LocalSender)));
+        let port = if hooks.identities.is_empty() {
+            0
+        } else {
+            ensure!(cfg.port != 0, "webhook port required");
+            cfg.port
+        };
+        let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
+        let factory = openbitfun_core::infrastructure::ai::AIClientFactory::get_global().await?;
+        let model = factory.get_client_resolved(&s.model).await?;
+        let worker = if s.worker_model.trim().is_empty() {
+            model.clone()
+        } else {
+            factory.get_client_resolved(&s.worker_model).await?
+        };
+        let service =
+            Service::open_models(&cfg, model, worker, None, hooks.identities.clone(), true).await?;
+        let stop = CancellationToken::new();
+        Ok(Self {
+            attempts: Default::default(),
+            host: service.host.clone(),
+            io: service.io.clone(),
+            job: tokio::spawn(service.serve(hooks, listener, stop.clone())),
+            stop,
+        })
+    }
+    async fn close(self) -> Result<()> {
+        self.io.pending.lock().await.clear();
+        self.stop.cancel();
+        self.job.await?
+    }
+
+    async fn apply(&self, action: Action) -> Result<Option<Value>> {
+        let host = &self.host;
+        let queue = &self.io.queue;
+        match action {
+            Action::Send { id, text, ticket } => {
+                ensure!(
+                    !text.trim().is_empty()
+                        && text.len() <= 65536
+                        && !id.is_empty()
+                        && id.len() <= 128,
+                    "invalid input"
+                );
+                let mut path = vec!["owner".into()];
+                if let Some(ticket) = ticket {
+                    let snapshot = host.snapshot()?;
+                    ensure!(
+                        snapshot
+                            .tickets
+                            .iter()
+                            .any(|t| t.assignment.ticket == ticket
+                                && !matches!(t.phase, Phase::Stopping | Phase::Stopped)
+                                && snapshot
+                                    .policy
+                                    .project
+                                    .as_ref()
+                                    .is_some_and(|g| g.id == t.assignment.project)),
+                        "inactive ticket"
+                    );
+                    path.push(format!("ticket-{ticket}"));
+                    host.submit(
+                        &format!("owner/link/{ticket}"),
+                        Command::Link {
+                            thread: store::thread("device", &path)?,
+                            ticket,
+                        },
+                    )?;
+                } else {
+                    path.push(format!("message-{id}"));
+                }
+                let ack = queue
+                    .ingest(threadport::Event {
+                        connection: "device".into(),
+                        id: id.clone(),
+                        path,
+                        actor: "owner".into(),
+                        addressed: true,
+                        from_self: false,
+                        text,
+                        reply_to: Some(id),
+                    })
+                    .await?;
+                ensure!(ack.denial.is_none(), "message denied: {:?}", ack.denial);
+                queue.accept_one(host).await?;
+            }
+            Action::Stop { ticket } => {
+                host.submit(&format!("stop/{ticket}"), Command::Stop { ticket })?;
+            }
+            Action::Answer {
+                ticket,
+                revision,
+                text,
+            } => {
+                host.submit(
+                    &format!("answer/{ticket}/{revision}"),
+                    Command::Answer {
+                        ticket,
+                        revision,
+                        text,
+                    },
+                )?;
+            }
+            Action::Retry { ticket, revision } => {
+                ensure!(
+                    host.snapshot()?
+                        .tickets
+                        .iter()
+                        .any(|t| t.assignment.ticket == ticket && t.revision == revision),
+                    "stale ticket"
+                );
+                host.submit(
+                    &format!("retry/{ticket}/{revision}"),
+                    Command::Retry { ticket },
+                )?;
+            }
+            Action::Requeue { effect, revision } => {
+                ensure!(host.snapshot()?.revision == revision, "stale effect");
+                host.submit(
+                    &format!("retry-effect/{effect}/{revision}"),
+                    Command::Requeue { effect },
+                )?;
+            }
+            Action::Permit { id, approve } => {
+                let (_, tx) = self
+                    .io
+                    .pending
+                    .lock()
+                    .await
+                    .remove(&id)
+                    .context("unknown permission")?;
+                tx.send(approve)
+                    .map_err(|_| anyhow!("permission expired"))?;
+            }
+            Action::Resolve { id, receipt } => {
+                let result = match receipt {
+                    Some(r) => {
+                        ensure!(!r.trim().is_empty(), "receipt required");
+                        threadport::Outcome::Sent(r)
+                    }
+                    None => threadport::Outcome::Retryable,
+                };
+                self.io.resolve(&id, result).await?;
+            }
+            Action::Skip { id } => queue.run(move |b| b.skip_ordinary(&id)).await?,
+            Action::Diff { ticket } => {
+                return Ok(Some(delivery::preview(host, queue, ticket).await?))
+            }
+            Action::Publish {
+                ticket,
+                revision,
+                digest,
+            } => delivery::publish(host, queue, ticket, revision, &digest).await?,
+            Action::Reconcile { ticket, revision } => {
+                delivery::reconcile(host, queue, ticket, revision).await?
+            }
+            _ => anyhow::bail!("invalid instance operation"),
+        }
+        Ok(None)
+    }
+
+    async fn view(&self) -> Result<Value> {
+        let snapshot = self.host.snapshot()?;
+        let mut tickets = Vec::new();
+        let mut history = self.attempts.lock().await;
+        for t in snapshot.tickets.iter().rev() {
+            let id = t.assignment.ticket;
+            let item = history
+                .entry(id)
+                .or_insert_with(|| (t.revision, Vec::new()));
+            if item.0 != t.revision || item.1.is_empty() {
+                *item = (t.revision, self.host.attempts(id)?);
+            }
+            let attempts = &item.1;
+            let active = snapshot
+                .policy
+                .project
+                .as_ref()
+                .is_some_and(|g| g.id == t.assignment.project);
+            let stopped = matches!(t.phase, Phase::Stopped | Phase::Stopping);
+            tickets.push(json!({"ticket":t,"attempts":attempts,
+                "can_diff":active && attempts.iter().any(|a|a.assignment==t.assignment && a.resources.is_some()),
+                "can_stop":!stopped,"can_send":active && !stopped,
+                "can_retry":active && matches!(t.phase,Phase::Blocked|Phase::Failed|Phase::AwaitingReport),
+                "can_answer":active && t.phase==Phase::AwaitingAnswer}));
+        }
+        drop(history);
+        let mut permissions: Vec<_> = self
+            .io
+            .pending
+            .lock()
+            .await
+            .values()
+            .filter(|(_, tx)| !tx.is_closed())
+            .map(|(v, _)| v.clone())
+            .collect();
+        permissions.sort_by(|a, b| a["permission"].as_str().cmp(&b["permission"].as_str()));
+        let mut view = self.io.queue.run(store::Bridge::overview).await?;
+        view["tickets"] = json!(tickets);
+        view["revision"] = json!(snapshot.revision);
+        view["failed"] = json!(snapshot.failed_effects);
+        view["pending"] = json!(snapshot.pending_effects.len());
+        view["permissions"] = json!(permissions);
+        view["workspace"] = json!(self.host.main_workspace());
+        view["session"] = json!(self.host.main_session());
+        Ok(view)
+    }
+}
+
+#[derive(Default)]
+struct Slot {
+    settings: Settings,
+    live: Option<Live>,
+    error: Option<String>,
+}
+impl Slot {
+    async fn start(&mut self, name: &str) {
+        self.error = None;
+        if self.settings.enabled {
+            match Live::start(name, &self.settings).await {
+                Ok(live) => self.live = Some(live),
+                Err(e) => self.error = Some(format!("{e:#}")),
+            }
+        }
+    }
+    async fn stop(&mut self) {
+        if let Some(live) = self.live.take() {
+            if let Err(e) = live.close().await {
+                self.error = Some(e.to_string());
+            }
+        }
+    }
+}
+
+type Entry = Arc<tokio::sync::RwLock<Slot>>;
+pub(super) struct Manager {
+    dir: PathBuf,
+    slots: Mutex<BTreeMap<String, Entry>>,
+}
+fn valid(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .bytes()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, b'_' | b'-'))
+}
+impl Manager {
+    pub(super) async fn restore(dir: PathBuf) -> Result<Self> {
+        let mut entries = tokio::fs::read_dir(&dir).await?;
+        let mut slots = BTreeMap::new();
+        while let Some(entry) = entries.next_entry().await? {
+            let file = entry.file_name();
+            let Some(name) = file
+                .to_str()
+                .and_then(|s| s.strip_suffix(".profile.json"))
+                .filter(|n| valid(n))
+            else {
+                continue;
+            };
+            let slot = Slot {
+                settings: JsonFileStore
+                    .read_optional(&entry.path())
+                    .await?
+                    .context("missing profile")?,
+                ..Default::default()
+            };
+            slots.insert(name.to_owned(), Arc::new(tokio::sync::RwLock::new(slot)));
+        }
+        // Read every profile first. Malformed data cannot strand a partially started driver.
+        for (name, slot) in &slots {
+            slot.write().await.start(name).await;
+        }
+        Ok(Self {
+            dir,
+            slots: Mutex::new(slots),
+        })
+    }
+    pub(super) async fn close(&self) {
+        for slot in self.slots.lock().await.values() {
+            slot.write().await.stop().await;
+        }
+    }
+    pub(super) async fn handle(&self, r: DeviceAgentRequest) -> Result<Value> {
+        if let Action::Watch { cursor } = &r.action {
+            // Bounded long poll. Never retain the instance lock between reads.
+            for _ in 0..12 {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                let view = self
+                    .command(DeviceAgentRequest {
+                        instance: r.instance.clone(),
+                        action: Action::View,
+                    })
+                    .await?;
+                if view["cursor"] != *cursor {
+                    return Ok(view);
+                }
+            }
+            return Ok(Value::Null);
+        }
+        self.command(r).await
+    }
+    async fn command(&self, r: DeviceAgentRequest) -> Result<Value> {
+        let name = r.instance;
+        ensure!(
+            valid(&name),
+            "use a lowercase instance ID (a-z, digits, - or _)"
+        );
+        let path = self.dir.join(format!("{name}.profile.json"));
+        let slot = {
+            let mut slots = self.slots.lock().await;
+            if matches!(r.action, Action::Save { .. }) {
+                slots.entry(name.clone()).or_default().clone()
+            } else {
+                slots.get(&name).cloned().unwrap_or_default()
+            }
+        };
+        if slot
+            .read()
+            .await
+            .live
+            .as_ref()
+            .is_some_and(|l| l.job.is_finished())
+        {
+            let mut s = slot.write().await;
+            if s.live.as_ref().is_some_and(|l| l.job.is_finished()) {
+                s.error = Some("instance driver exited".into());
+                s.stop().await;
+            }
+        }
+        match r.action {
+            Action::View => {}
+            Action::Save { mut settings } => {
+                let mut s = slot.try_write().context("instance busy")?;
+                ensure!(s.settings.version == settings.version, "stale settings");
+                settings.version += 1;
+                settings.enabled = true;
+                let cfg = settings.config(&name)?;
+                Hooks::configured(&cfg.bindings)?;
+                if let Some(live) = &s.live {
+                    let snap = live.host.snapshot()?;
+                    ensure!(
+                        snap.running.is_empty() && live.io.pending.lock().await.is_empty(),
+                        "wait for active turns or stop them first"
+                    );
+                }
+                // Persist intent before changing the engine. A failed start is visible and editable.
+                JsonFileStore.write_atomic_strict(&path, &settings).await?;
+                s.stop().await;
+                s.settings = settings;
+                s.start(&name).await;
+            }
+            Action::Pause { version, paused } => {
+                let mut s = slot.try_write().context("instance busy")?;
+                ensure!(s.settings.version == version, "stale settings");
+                let mut next = s.settings.clone();
+                next.version += 1;
+                next.paused = paused;
+                let live = s.live.as_ref().context("instance offline")?;
+                let mut policy = live.host.snapshot()?.policy;
+                policy.version = next.version;
+                policy.paused = paused;
+                JsonFileStore.write_atomic_strict(&path, &next).await?;
+                let result = live.host.submit(
+                    &format!("policy/{}", next.version),
+                    Command::SetPolicy(policy),
+                );
+                s.settings = next;
+                if let Err(err) = result {
+                    s.stop().await;
+                    s.error = Some(err.to_string());
+                }
+            }
+            Action::Disable { version } => {
+                let mut s = slot.try_write().context("instance busy")?;
+                ensure!(
+                    version == s.settings.version && s.settings.enabled,
+                    "stale settings"
+                );
+                let mut next = s.settings.clone();
+                next.version += 1;
+                next.enabled = false;
+                JsonFileStore.write_atomic_strict(&path, &next).await?;
+                s.settings = next;
+                s.error = None;
+                s.stop().await;
+            }
+            action => {
+                let s = slot.read().await;
+                let live = s.live.as_ref().context("instance offline")?;
+                if let Some(v) = live.apply(action).await? {
+                    return Ok(v);
+                }
+            }
+        }
+        let names = self.slots.lock().await.keys().cloned().collect::<Vec<_>>();
+        let s = slot.read().await;
+        let live = match &s.live {
+            Some(live) => Some(live.view().await?),
+            None => None,
+        };
+        let templates = ["github", "feishu"].map(|connection| Binding::<String> {
+            id: String::new(),
+            connection: connection.into(),
+            path: vec![],
+            actors: vec![],
+            target: format!("superagent:{name}"),
+            enabled: true,
+            reply: false,
+            require_addressed: false,
+        });
+        let mut view = json!({"templates":templates,"instance":name,"instances":names,"settings":s.settings,"error":s.error,"live":live,
+            "capabilities":{"version":1,"local_git":true,"remote_workspace":false,"detached_worker":false}});
+        view["cursor"] = json!(format!("{:x}", Sha256::digest(serde_json::to_vec(&view)?)));
+        Ok(view)
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn invalid_grants_and_remote_targets_fail_closed() {
+    for repository in [
+        "ssh://host/repo",
+        "docker://host/repo",
+        "//host/repo",
+        "relative",
+    ] {
+        let settings = Settings {
+            repository: repository.into(),
+            ..Default::default()
+        };
+        assert!(settings.config("default").is_err());
+    }
+    assert!(serde_json::from_value::<DeviceAgentRequest>(
+        json!({"action":"send","id":"i","text":"x","target":"detached"})
+    )
+    .is_err());
+    let settings = Settings {
+        project_actors: "github:1".into(),
+        ..Default::default()
+    };
+    assert!(settings.config("default").is_err());
+    let settings = Settings {
+        bindings: vec![Binding {
+            id: "test".into(),
+            connection: "device".into(),
+            path: vec!["owner".into()],
+            actors: vec!["owner".into()],
+            target: "superagent:default".into(),
+            enabled: true,
+            reply: true,
+            require_addressed: true,
+        }],
+        ..Default::default()
+    };
+    assert!(settings.config("default").is_err());
+}
+
+#[cfg(test)]
+pub(super) async fn exercise() -> Result<()> {
+    use crate::tests::{config, Script};
+    use openbitfun_services_core::process_manager::create_command;
+    use std::sync::atomic::Ordering;
+    let dir = tempfile::tempdir()?;
+    let repo = config(&dir)?.repositories["demo"].clone();
+    for args in [
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://github.com/fixture/sample.git",
+        ][..],
+        &["config", "user.name", "Fixture"],
+        &["config", "user.email", "fixture@example.test"],
+    ] {
+        ensure!(
+            create_command("git")
+                .current_dir(&repo)
+                .args(args)
+                .status()?
+                .success(),
+            "fixture Git command failed"
+        );
+    }
+    let settings = Settings {
+        enabled: true,
+        version: 1,
+        project_actors: "github:8".into(),
+        bindings: vec![Binding {
+            id: "gh".into(),
+            connection: "github".into(),
+            actors: vec!["8".into()],
+            path: vec!["42".into()],
+            target: "superagent:default".into(),
+            enabled: true,
+            require_addressed: false,
+            reply: false,
+        }],
+        allow_write: true,
+        repository: repo.to_string_lossy().into_owned(),
+        ..Default::default()
+    };
+    let mut cfg = settings.config("default")?;
+    cfg.state_root = Some(dir.path().join("state"));
+    let main = Arc::new(Script {
+        write: true,
+        ..Default::default()
+    });
+    let worker = Arc::new(Script {
+        write: true,
+        ..Default::default()
+    });
+    let service =
+        Service::open_models(&cfg, main.clone(), worker.clone(), None, vec![], true).await?;
+    let stop = CancellationToken::new();
+    let host = service.host.clone();
+    let io = service.io.clone();
+    let mut hooks = Hooks::configured(&[])?;
+    hooks.senders.push(("device", Arc::new(LocalSender)));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let job = tokio::spawn(service.serve(hooks, listener, stop.clone()));
+    let live = Live {
+        attempts: Default::default(),
+        host: host.clone(),
+        io: io.clone(),
+        stop,
+        job,
+    };
+    let manager = Manager::restore(dir.path().to_owned()).await?;
+    manager.slots.lock().await.insert(
+        "default".into(),
+        Arc::new(tokio::sync::RwLock::new(Slot {
+            settings,
+            live: Some(live),
+            error: None,
+        })),
+    );
+    let request = |action| {
+        manager.handle(DeviceAgentRequest {
+            instance: default_instance(),
+            action,
+        })
+    };
+    request(Action::Pause {
+        version: 1,
+        paused: true,
+    })
+    .await?;
+    assert!(request(Action::Pause {
+        version: 1,
+        paused: false
+    })
+    .await
+    .is_err());
+    for _ in 0..2 {
+        request(Action::Send {
+            id: "owner-message".into(),
+            text: "create the file".into(),
+            ticket: None,
+        })
+        .await?;
+    }
+    assert_eq!(main.calls.load(Ordering::SeqCst), 0);
+    request(Action::Pause {
+        version: 2,
+        paused: false,
+    })
+    .await?;
+    while worker.workers.load(Ordering::SeqCst) == 0 {
+        tokio::time::sleep(Duration::from_millis(25)).await;
+    }
+    let v = tokio::time::timeout(Duration::from_secs(2), request(Action::View)).await??;
+    assert_eq!(main.workers.load(Ordering::SeqCst), 0);
+    assert_eq!(v["live"]["tickets"].as_array().unwrap().len(), 1);
+    let ticket = host.snapshot()?.tickets[0].assignment.ticket;
+    assert_eq!(
+        v["live"]["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|m| m["role"] == "device:owner")
+            .count(),
+        1
+    );
+    worker.resume.notify_one();
+    let id = loop {
+        let state = request(Action::View).await?;
+        if let Some(id) = state["live"]["permissions"][0]["permission"].as_str() {
+            break id.to_owned();
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(request(Action::Permit {
+        id: "other".into(),
+        approve: true
+    })
+    .await
+    .is_err());
+    request(Action::Permit {
+        id: id.clone(),
+        approve: true,
+    })
+    .await?;
+    assert!(request(Action::Permit { id, approve: true }).await.is_err());
+    loop {
+        let state = request(Action::View).await?;
+        if state["live"]["messages"][0]["text"] == "completed" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    let diff = request(Action::Diff { ticket }).await?;
+    assert_eq!(diff["can_publish"], true, "{diff}");
+    assert!(diff["patch"].as_str().unwrap().contains("+new file"));
+    let (_, tree) = host
+        .verified_worktree(&host.snapshot()?.tickets[0].assignment)
+        .await?;
+    assert!(!repo.join("new.txt").exists());
+    assert!(create_command("git")
+        .current_dir(&tree)
+        .args(["diff", "--cached", "--quiet"])
+        .status()?
+        .success());
+    tokio::fs::write(tree.join("new.txt"), "changed").await?;
+    let revision = diff["revision"].as_u64().unwrap();
+    let digest = diff["digest"].as_str().unwrap();
+    let err = request(Action::Publish {
+        ticket,
+        revision,
+        digest: digest.into(),
+    })
+    .await
+    .unwrap_err();
+    assert!(err.to_string().contains("current eligible diff"));
+    tokio::fs::write(tree.join("new.txt"), "new file").await?;
+    delivery::exercise(&host, &io.queue, ticket, revision, digest, dir.path()).await?;
+    request(Action::Pause {
+        version: 3,
+        paused: true,
+    })
+    .await?;
+    let mut review = crate::tests::event("inline", "9");
+    review.path.push("777".into());
+    review.addressed = false;
+    review.text = "please revise the added file".into();
+    io.queue.ingest(review.clone()).await?;
+    loop {
+        let state = host.snapshot()?;
+        if state.tickets[0].pending > 0 {
+            assert_eq!(state.tickets.len(), 1);
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    request(Action::Stop { ticket }).await?;
+    assert!(request(Action::Send {
+        id: "late".into(),
+        text: "late".into(),
+        ticket: Some(ticket)
+    })
+    .await
+    .is_err());
+    review.id = "late-inline".into();
+    io.queue.ingest(review).await?;
+    io.queue.accept_one(&host).await?;
+    request(Action::Disable { version: 4 }).await?;
+    let restored = Manager::restore(dir.path().to_owned()).await?;
+    let v = restored
+        .handle(serde_json::from_value(json!({"action":"view"}))?)
+        .await?;
+    assert_eq!(v["settings"]["enabled"], false);
+    assert_eq!(v["settings"]["version"], 5);
+    Ok(())
+}
