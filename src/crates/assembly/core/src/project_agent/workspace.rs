@@ -2,7 +2,7 @@ use super::*;
 use crate::service::worktree::{WorktreeCreateRequest, WorktreeCreateResult, WorktreeService};
 use engine::{Assignment, Resources};
 
-impl ProjectHost {
+impl InstanceHost {
     /// Opaque WorktreeService claim for the trusted host to release after
     /// delivery. Never expose it to the model or an external sender.
     pub fn worktree_claim(&self, assignment: &Assignment) -> String {
@@ -16,7 +16,28 @@ impl ProjectHost {
     fn resource_path(&self, a: &Assignment) -> PathBuf {
         self.0.root.join(format!("{}.json", self.worktree_claim(a)))
     }
-    async fn validate_tree(&self, result: &WorktreeCreateResult) -> Result<PathBuf> {
+    fn repository(&self, a: &Assignment) -> Result<&Path> {
+        self.0
+            .binding
+            .repositories
+            .get(&a.project)
+            .map(PathBuf::as_path)
+            .context("unknown assignment project")
+    }
+    pub(super) fn check_target(&self, a: &Assignment) -> Result<()> {
+        let s = self.snapshot()?;
+        ensure!(
+            s.policy.project.as_ref().is_some_and(|g| g.id == a.project)
+                && s.tickets.iter().any(|t| t.assignment == *a),
+            "inactive assignment project"
+        );
+        Ok(())
+    }
+    async fn validate_tree(
+        &self,
+        repository: &Path,
+        result: &WorktreeCreateResult,
+    ) -> Result<PathBuf> {
         let w = &result.worktree;
         ensure!(
             !w.missing
@@ -27,13 +48,10 @@ impl ProjectHost {
         );
         let path = std::fs::canonicalize(&w.path)?;
         ensure!(
-            path != self.0.binding.repository && !self.0.root.starts_with(&path),
+            path != repository && !self.0.root.starts_with(&path),
             "invalid worktree location"
         );
-        let repo = crate::service::git::GitService::resolve_worktree_repository(
-            &self.0.binding.repository,
-        )
-        .await?;
+        let repo = crate::service::git::GitService::resolve_worktree_repository(repository).await?;
         let worker = crate::service::git::GitService::resolve_worktree_repository(&path).await?;
         ensure!(
             worker.query_path == path
@@ -45,11 +63,10 @@ impl ProjectHost {
         Ok(path)
     }
     pub(super) async fn prepare(&self, a: &Assignment) -> Result<Resources> {
+        self.check_target(a)?;
+        let repository = self.repository(a)?;
         let key = self.worktree_claim(a);
-        let repo = self
-            .0
-            .binding
-            .repository
+        let repo = repository
             .to_str()
             .context("invalid repository path")?
             .to_owned();
@@ -64,7 +81,7 @@ impl ProjectHost {
         })
         .await
         .map_err(|e| anyhow!("prepare assignment: {e:?}"))?;
-        let path = self.validate_tree(&result).await?;
+        let path = self.validate_tree(repository, &result).await?;
         let session =
             native::create_session(&self.0.root, &path, self.0.model.clone(), "Project worker")
                 .await?;
@@ -86,11 +103,12 @@ impl ProjectHost {
             return Ok(None);
         };
         let key = self.worktree_claim(a);
-        let result = WorktreeService::inspect_claim(&self.0.binding.repository, &key, &key)
+        let repository = self.repository(a)?;
+        let result = WorktreeService::inspect_claim(repository, &key, &key)
             .await
             .map_err(|e| anyhow!("inspect assignment: {e:?}"))?
             .context("worktree receipt unavailable")?;
-        let path = self.validate_tree(&result).await?;
+        let path = self.validate_tree(repository, &result).await?;
         ensure!(
             resources.workspace.as_ref() == Some(&result.worktree.path)
                 && resources.baseline.is_some()

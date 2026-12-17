@@ -163,14 +163,14 @@ async fn accept(q: Queue, inbound: Result<Inbound, Error>) -> Response {
 
 pub(crate) async fn outbound(
     q: Queue,
-    host: ProjectHost,
+    host: InstanceHost,
     connection: &'static str,
     sender: Arc<dyn Transport>,
     stop: CancellationToken,
 ) -> Result<()> {
     while !stop.is_cancelled() {
-        let project = host.clone();
-        let next = q.run(move |b| b.claim_send(connection, &project)).await?;
+        let instance = host.clone();
+        let next = q.run(move |b| b.claim_send(connection, &instance)).await?;
         if let Some(d) = next {
             let result = sender.post(&d.reply).await;
             if matches!(result, Outcome::Unknown | Outcome::Rejected) {

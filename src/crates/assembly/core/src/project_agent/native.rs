@@ -77,7 +77,7 @@ pub(super) async fn create_session(
 /// Never derive authority from metadata, tool inputs or user text.
 #[derive(Clone)]
 struct Identity {
-    host: ProjectHost,
+    host: InstanceHost,
     session: String,
     turn: Arc<OnceLock<String>>,
     authority: Authority,
@@ -152,7 +152,7 @@ struct Write {
     content: String,
 }
 
-impl ProjectHost {
+impl InstanceHost {
     fn role_agent(
         &self,
         id: &Identity,
@@ -223,7 +223,7 @@ impl ProjectHost {
     pub(super) async fn native_turn(&self, c: &Claim, token: CancellationToken) -> Result<()> {
         let (workspace, session, authority, run, through, write, prompt) = match &c.effect {
             Effect::WakeMain(_) => (
-                self.0.root.join("main"),
+                self.main_workspace(),
                 self.main_session().to_owned(),
                 Authority::Main(c.lease.clone()),
                 None,
@@ -232,6 +232,11 @@ impl ProjectHost {
                 "Call ProjectContext now and handle the current item.",
             ),
             Effect::SubmitInputs { run, context } => {
+                ensure!(
+                    run.instance == self.instance_id() && run.assignment.project == context.project,
+                    "worker scope mismatch"
+                );
+                self.check_target(&run.assignment)?;
                 let (res, path) = self
                     .resources(&run.assignment)
                     .await?

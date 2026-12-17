@@ -1,10 +1,11 @@
-//! One local, authenticated webhook listener and an embedded project host.
+//! One local, authenticated webhook listener and a device-local SuperAgent.
 use anyhow::{anyhow, ensure, Context, Result};
 use async_trait::async_trait;
 use openbitfun_agent::{CancellationToken, ModelProvider};
-use openbitfun_core::project_agent::{engine, ProjectHost, ProjectIo};
+use openbitfun_core::project_agent::{engine, InstanceHost, InstanceIo};
 use serde::Deserialize;
 use std::{
+    collections::BTreeMap,
     io::IsTerminal,
     path::{Path, PathBuf},
     sync::Arc,
@@ -25,16 +26,68 @@ mod webhooks;
 #[derive(Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 struct Config {
-    project: String,
-    repository: PathBuf,
-    state: PathBuf,
+    #[serde(default = "default_instance")]
+    instance: String,
+    state_root: Option<PathBuf>,
+    #[serde(default)]
+    repositories: BTreeMap<String, PathBuf>,
     port: u16,
     model: String,
     policy: engine::Policy,
     bindings: Vec<Binding>,
 }
 
+fn default_instance() -> String {
+    "default".into()
+}
+
 impl Config {
+    async fn instance_dir(&self) -> Result<PathBuf> {
+        ensure!(
+            !self.instance.is_empty()
+                && self
+                    .instance
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_')),
+            "instance ID must contain only ASCII letters, numbers, hyphens or underscores"
+        );
+        ensure!(
+            self.repositories
+                .keys()
+                .eq(self.policy.project.iter().map(|g| &g.id)),
+            "repositories must match the single active project grant, or be empty without one"
+        );
+        let base = match &self.state_root {
+            Some(path) => path.clone(),
+            None => openbitfun_core::infrastructure::try_get_path_manager_arc()?
+                .user_data_dir()
+                .join("superagents"),
+        };
+        ensure!(base.is_absolute(), "absolute state_root required");
+        tokio::fs::create_dir_all(&base).await?;
+        let state = std::fs::canonicalize(base)?.join(&self.instance);
+        for path in self.repositories.values() {
+            ensure!(path.is_absolute(), "absolute repository path required");
+            let repo = std::fs::canonicalize(path)?;
+            ensure!(
+                !state.starts_with(&repo) && !repo.starts_with(&state),
+                "instance directory and repository must be separate"
+            );
+        }
+        let mut builder = std::fs::DirBuilder::new();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            builder.mode(0o700);
+        }
+        builder.recursive(true).create(&state)?;
+        ensure!(
+            std::fs::canonicalize(&state)? == state,
+            "invalid instance directory"
+        );
+        Ok(state)
+    }
+
     async fn read(path: &Path) -> Result<Self> {
         Ok(serde_json::from_slice(&tokio::fs::read(path).await?)?)
     }
@@ -64,7 +117,7 @@ async fn wait(stop: &CancellationToken) {
     }
 }
 
-async fn intake(queue: Queue, host: ProjectHost, stop: CancellationToken) -> Result<()> {
+async fn intake(queue: Queue, host: InstanceHost, stop: CancellationToken) -> Result<()> {
     while !stop.is_cancelled() {
         let accepted = queue.accept_one(&host).await?;
         let reported = queue.run(store::Bridge::flush).await?;
@@ -76,7 +129,7 @@ async fn intake(queue: Queue, host: ProjectHost, stop: CancellationToken) -> Res
 }
 
 struct Service {
-    host: ProjectHost,
+    host: InstanceHost,
     io: Arc<operator::LocalIo>,
     sessions: PathBuf,
     console: Option<(Config, PathBuf)>,
@@ -89,44 +142,23 @@ impl Service {
         console_path: Option<PathBuf>,
         sources: Vec<(String, String)>,
     ) -> Result<Self> {
-        ensure!(
-            cfg.repository.is_absolute() && cfg.state.is_absolute(),
-            "absolute paths required"
-        );
-        let repo = std::fs::canonicalize(&cfg.repository)?;
-        tokio::fs::create_dir_all(&cfg.state).await?;
-        let state = std::fs::canonicalize(&cfg.state)?;
-        ensure!(
-            !state.starts_with(&repo),
-            "channel state must be outside the checkout"
-        );
-        let queue = Queue::open(&state, &cfg.project)?;
+        let state = cfg.instance_dir().await?;
+        let queue = Queue::open(&state, &cfg.instance)?;
         queue.run(move |b| b.bind_sources(&sources)).await?;
         let io = Arc::new(operator::LocalIo {
             queue: queue.clone(),
             interactive: console_path.is_some(),
             pending: Default::default(),
         });
-        let host = ProjectHost::open_local(
-            &state.join("project"),
-            &repo,
-            &cfg.project,
+        let host = InstanceHost::open_local(
+            &state,
+            &cfg.instance,
+            &cfg.repositories,
             cfg.policy.clone(),
             model.clone(),
             io.clone(),
         )
         .await?;
-        let stored = host.snapshot()?.policy;
-        if stored != cfg.policy {
-            ensure!(
-                cfg.policy.version > stored.version,
-                "policy changes require a higher version"
-            );
-            host.submit(
-                &format!("policy/{}", cfg.policy.version),
-                engine::Command::SetPolicy(cfg.policy.clone()),
-            )?;
-        }
         queue.configure(&host, cfg.bindings.clone()).await?;
         // Finish interrupted outbox handoffs before a sender may claim them.
         while queue.run(store::Bridge::flush).await? {}
@@ -226,6 +258,11 @@ async fn main() -> Result<()> {
             signal.cancel();
         }
     });
-    eprintln!("Project inbox listening on {}", listener.local_addr()?);
+    eprintln!(
+        "SuperAgent {} listening on {} with workspace {}",
+        service.host.instance_id(),
+        listener.local_addr()?,
+        service.host.main_workspace().display()
+    );
     service.serve(hooks, listener, stop).await
 }
