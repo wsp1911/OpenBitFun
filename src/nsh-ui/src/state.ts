@@ -1,3 +1,4 @@
+import { managedRow, managedTarget, selectManaged } from "./managedSessions";
 import { applySteeringReceipt, dismissSteeringBubble, reconcileSteeringBubbles, showSteeringBubble } from "./steeringBubbles";
 import { midTurnSendPolicy } from "./sendPolicyStore";
 import { beginExternalContinuation, externalSubmissionId, notifyExternalSessionPreferencesChanged, primaryExternalHistory } from "./externalSessionHistory";
@@ -717,6 +718,8 @@ export function rememberWorkspaceSessionSummaries(
 export function sessionSummaryOnDevice(sessionId: string | null, deviceId: string): SessionSummary | null {
   if (!sessionId) return null;
   const effectiveDevice = fleetActive() ? deviceId : "";
+  const managed = managedRow(effectiveDevice, sessionId);
+  if (managed) return { sessionId, sessionName: managed.title, workspaceId: managed.workspaceId, deviceId: effectiveDevice };
   const first = sessionRowsById().get(sessionId);
   const listed = first && fleetActive() && (first.deviceId ?? deviceContext()) !== deviceId
     ? sessions().find(row => row.sessionId === sessionId && (row.deviceId ?? deviceContext()) === deviceId)
@@ -770,7 +773,11 @@ export function deviceOfSession(sessionId: string | null | undefined): string {
 
 function setActiveSession(sessionId: string | null, deviceId?: string): void {
   const device = sessionId ? (deviceId ?? deviceOfSession(sessionId)) : "";
-  if (sessionId !== activeSessionId() || device !== activeSessionDevice()) primaryExternalHistory.clear();
+  if (sessionId !== activeSessionId() || device !== activeSessionDevice()) {
+    primaryExternalHistory.clear();
+    const row = sessionId ? managedRow(device, sessionId) : undefined;
+    if (row || managedTarget()) selectManaged(row ? { target: device, row } : null);
+  }
   activeSessionDevice.set(device);
   activeSessionId.set(sessionId);
 }
@@ -1875,7 +1882,7 @@ export function selectSession(
   });
   // A session just returned by `create_session` has zero turns, no unread
   // completion receipt, and no pending interaction mailbox to hydrate.
-  if (freshlyCreated) return;
+  if (freshlyCreated || managedTarget()) return;
   // Opening a session is what makes it read; automatic workspace-load selection
   // only marks read when the user is actively viewing the Sessions scene in a
   // focused window (never while on mobile's list, another scene, or unfocused).
@@ -2060,8 +2067,7 @@ export function replacePrimaryPaneFromTransfer(
       sessionTotal.set(0);
     }
 
-    activeSessionDevice.set(incoming.sessionId ? nextDevice : "");
-    activeSessionId.set(incoming.sessionId);
+    setActiveSession(incoming.sessionId, nextDevice);
     primaryTranscriptWindow.restore({
       turns: incoming.turns,
       turnsLoading: incoming.turnsLoading,
@@ -2197,6 +2203,7 @@ export async function loadTurns(
   sessionId: string,
   options?: { silent?: boolean; refreshExternalHistory?: boolean; workspaceId?: string; onCommit?: (loaded: TranscriptTurnView[]) => void },
 ): Promise<TranscriptTurnView[] | null> {
+  if (managedTarget()?.row.sessionId === sessionId) return null;
   return primaryTranscriptWindow.loadTail(sessionId, options);
 }
 
@@ -2473,6 +2480,7 @@ export async function submitSessionTurn(
   const sessionId = slot.getSessionId();
   const origin = slot.getSessionKey();
   const device = slot.getDeviceId();
+  if (sessionId && managedRow(device, sessionId)) throw new Error(tr("deviceAgent.managedOnly"));
   const route = fleetActive() && device ? { target: device } : undefined;
   const target = slot.captureDraft();
   const draft = target.read();

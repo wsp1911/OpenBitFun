@@ -4856,6 +4856,13 @@ export const zhTWMessages: Record<MessageKey, string> = {
   "settings.insights.switchDevice": "切換至 {{device}}",
   // end P-UI insights (wave 17)
   // P-UI device jobs (wave 17)
+  "deviceAgent.followNew": "在此視窗自動開啟新對話",
+  "deviceAgent.openMain": "開啟主對話",
+  "deviceAgent.openWorker": "開啟 Worker 對話",
+  "deviceAgent.manage": "管理 SuperAgent",
+  "deviceAgent.unavailable": "目標裝置上的對話或工作區無法使用",
+  "deviceAgent.readOnly": "此對話目前唯讀。請在 SuperAgent 中查看執行個體與任務狀態。",
+  "deviceAgent.managedOnly": "請使用 SuperAgent 對話輸入框傳送訊息。",
   "deviceAgent.title": "裝置 SuperAgent",
   "deviceAgent.main": "主工作階段",
   "deviceAgent.tasks": "任務",

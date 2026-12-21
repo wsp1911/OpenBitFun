@@ -26,10 +26,24 @@ mod recovery;
 mod tests;
 mod workspace;
 
+/// Optional observation of an admitted native turn. Dropped on every exit,
+/// including cancellation. Observers never acquire a writer or decide permissions.
+pub trait TurnObserver: Send + Sync {
+    fn event(&mut self, event: &openbitfun_agent::TurnEvent);
+}
+
 /// Trusted application callbacks. An inspection must never send a message.
 /// The host keeps external receipts keyed by instance and effect ID.
 #[async_trait::async_trait]
 pub trait InstanceIo: Send + Sync {
+    fn observe_turn(
+        &self,
+        _session: &str,
+        _turn: &str,
+        _effect: &Effect,
+    ) -> Option<Box<dyn TurnObserver>> {
+        None
+    }
     async fn approve_file(&self, _run: &Run, _request: &PermissionRequest) -> bool {
         false
     }

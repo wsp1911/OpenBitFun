@@ -15,6 +15,7 @@
 import { cleanup, computed, effect, platform, signal, Text, untracked, View, type JSX, type Point, type ViewRef } from "nsh";
 import { TextLabel, UiTheme, textRecipe } from "../../../../design-system/packages/nsh-ui/src/appearance";
 import { NavigationHeading, NavigationItem, NavigationLabel } from "../../../../design-system/packages/nsh-ui/src/navigation";
+import { managedRows } from "../managedSessions";
 import { backendConnection, fleetActive, invokeCommand, invokeRawCommand, listenEvent } from "../bridge";
 import { assistantAvatarWritten } from "../assistantStore";
 import { agentLabel, isAcpAgentType } from "../agentModeStore";
@@ -23,6 +24,7 @@ import { EXTERNAL_SESSION_NAMES, externalSessionPreferencesChanged } from "../ex
 import { isAssistantWorkspace, isRemoteWorkspace } from "../shared/workspaceUtils";
 import { tr } from "../i18n";
 import {
+  focusPane, navigateScene, selectSession,
   activeSessionDevice,
   activeSessionId,
   activeWorkspaceId,
@@ -561,7 +563,10 @@ function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace
   });
   const childIndent = () => props.indent;
   const host = () => remoteWorkspaceHost(props.workspace);
+  const managed = () => selectedSource() ? [] : managedRows(fleetActive() ? props.node.deviceId : "")
+    .filter(row => row.workspaceId === props.workspace.workspaceId);
   const hasBranchBody = () =>
+    managed().length > 0 ||
     (externalHistorySupported() && discovery() !== "idle") ||
     (Boolean(selectedSource()) && !rows().length && discovery() === "idle") ||
     rows().length > 0 ||
@@ -574,6 +579,20 @@ function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace
         contentGap={layout.navItemGap}
         content={() => (
           <View style={{ gap: layout.navItemGap }}>
+            <Each of={managed()} key={row => row.sessionId}>{row => (
+              <TreeRow indent={childIndent()} testID={`sidebar-session-${row().sessionId}`}
+                active={activeSessionId() === row().sessionId && (!fleetActive() || activeSessionDevice() === props.node.deviceId)}
+                accessibilityLabel={row().title}
+                leading={<StateMark state={row().running ? "working" : "idle"} />}
+                onPress={() => {
+                  focusPane(0);
+                  selectSession(row().sessionId, props.node.deviceId, props.workspace.workspaceId);
+                  navigateScene("sessions");
+                  props.onNavigate?.();
+                }}>
+                <NavigationLabel selected={activeSessionId() === row().sessionId}>{row().title}</NavigationLabel>
+              </TreeRow>
+            )}</Each>
             <If when={externalHistorySupported() && discovery() !== "idle"}>
               <QuietRow indent={childIndent()} accessibilityLabel={`sidebar-source-refresh-${props.workspace.workspaceId}`}
                 label={tr(discovery() === "failed" ? "sessions.externalDiscoveryRetry" :

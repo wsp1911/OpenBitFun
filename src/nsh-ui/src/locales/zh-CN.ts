@@ -4856,6 +4856,13 @@ export const zhCNMessages: Record<MessageKey, string> = {
   "settings.insights.switchDevice": "切换到 {{device}}",
   // end P-UI insights (wave 17)
   // P-UI device jobs (wave 17)
+  "deviceAgent.followNew": "在本窗口自动打开新会话",
+  "deviceAgent.openMain": "打开主会话",
+  "deviceAgent.openWorker": "打开 Worker 会话",
+  "deviceAgent.manage": "管理 SuperAgent",
+  "deviceAgent.unavailable": "目标设备上的会话或工作区不可用",
+  "deviceAgent.readOnly": "此会话当前只读。请在 SuperAgent 中查看实例和任务状态。",
+  "deviceAgent.managedOnly": "请使用 SuperAgent 会话输入框发送消息。",
   "deviceAgent.title": "设备 SuperAgent",
   "deviceAgent.main": "主会话",
   "deviceAgent.tasks": "任务",

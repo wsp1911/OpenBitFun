@@ -1039,7 +1039,8 @@ test("device SuperAgent controls stay on the selected CLI peer", async () => {
   await app.waitFor("agent-stop-12");
   await app.press("agent-stop-12");
   const commands = host.fleetCalls.filter(c => c.command === "device_agent_control");
-  expect(commands.every(c => c.target === "dev-b")).toBe(true);
+  // Discovery is read-only on each visible device. All instance operations stay on dev-b.
+  expect(commands.every(c => (c.args.request as { action: string }).action === "session_catalog" || c.target === "dev-b")).toBe(true);
   const requests = commands.map(c => c.args.request as Record<string, unknown>);
   expect(requests.find(r => r.action === "send")).toMatchObject({ text: "Inspect logs", instance: "default" });
   expect(requests.find(r => r.action === "stop")).toEqual({ action: "stop", instance: "default", ticket: 12 });
@@ -1084,4 +1085,154 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   expect(request.settings).toMatchObject({ github: { source: "agent", mode: "poll", seconds: 60, login: "bot" } });
   expect(request.settings.bindings[0]).toMatchObject({ connection: "github", path: ["https://github.com/owner/repo", "7"], actors: ["alice", "bob"], target: "superagent:default", reply: true });
   expect(host.pageHostCalls).toEqual([]);
+});
+
+test("a managed session under an open workspace uses the chat transcript and owner input", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  const row = { instance: "default", sessionId: "managed-main", title: "SuperAgent · default",
+    workspace: "/srv/infra", workspaceId: "workspace-2", online: true, canSend: true, current: true, running: true };
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request: {action: string; cursor?: string} };
+    if (frame.action !== "device_agent_control") return invoke(data);
+    const req = frame.request;
+    if (req.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
+    if (req.action === "session_page") return { ok: true, value: req.cursor ? null : {
+      cursor: "v1", row, earlier: false, permissions: [{ permission: "read-1", action: "Read", details: {}, resources: [] }],
+      turns: [{ turnId: "turn-main", turnIndex: 0, kind: "user_dialog", status: "done", settled: true,
+        user: { id: "user", text: "Inspect deployment", timestampMs: 1 }, startTimeMs: 1, assistantTimestampMs: 2,
+        items: [{ kind: "text", id: "answer", roundIndex: 0, text: "Assigned to the worker." }] }],
+    } };
+    return { ok: true, value: { accepted: true } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await app.waitFor("id:sidebar-session-managed-main");
+  await app.press("id:sidebar-session-managed-main");
+  await app.waitFor("managed-input");
+  await app.waitFor("text:Assigned to the worker.");
+  await app.press("managed-approve");
+  await app.type("managed-input", "How is it going?");
+  await app.press("managed-send");
+  const calls = host.fleetCalls.filter(c => c.command === "device_agent_control" && c.target === "dev-b")
+    .map(c => c.args.request as Record<string, unknown>);
+  expect(calls.find(c => c.action === "permit")).toMatchObject({ id: "read-1", approve: true });
+  expect(calls.find(c => c.action === "session_input")).toMatchObject({ instance: "default", session: "managed-main", text: "How is it going?" });
+  expect(host.fleetCalls.some(c => c.command === "submit_user_message" || c.command === "create_session")).toBe(false);
+  await app.press("id:sidebar-session-session-5");
+  expect(app.texts().includes("Assigned to the worker.")).toBe(false);
+});
+
+test("opening a worker from the device panel selects its own workspace and follows live tool activity", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  const row = { instance: "default", sessionId: "worker-id", title: "Worker #12 · Check build",
+    workspace: "/srv/infra", workspaceId: "workspace-2", ticket: 12, online: true, canSend: true, current: true, running: true };
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request: { action: string; cursor?: string } };
+    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.request.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
+    if (frame.request.action === "watch") return { ok: false, error: "peer disconnected" };
+    if (frame.request.action === "session_page") {
+      const finished = frame.request.cursor === "progress";
+      if (frame.request.cursor === "running") return { ok: true, value: {
+        row, cursor: "progress", permissions: [],
+        tail: { turnId: "turn-worker", turnIndex: 0, kind: "user_dialog", status: "active", settled: false,
+          user: { id: "user", text: "Check build", timestampMs: 1 }, startTimeMs: 1, assistantTimestampMs: 2,
+          items: [{ kind: "text", id: "answer", roundIndex: 1, text: "Building project." }] },
+      } };
+      return { ok: true, value: frame.request.cursor === "done" ? null : {
+        row: { ...row, running: !finished }, earlier: false, cursor: finished ? "done" : "running", permissions: [],
+        turns: [{ turnId: "turn-worker", turnIndex: 0, kind: "user_dialog", status: finished ? "done" : "active", settled: finished,
+          user: { id: "user", text: "Check build", timestampMs: 1 }, startTimeMs: 1, assistantTimestampMs: 2,
+          items: [{ kind: "tool", roundIndex: 0, tool: { id: "t1", name: "Read", input: { file_path: "build.rs" }, status: finished ? "completed" : "running" } },
+            { kind: "text", id: "answer", roundIndex: 1, text: finished ? "Worker finished." : "Reading build script." }] }],
+      } };
+    }
+    return { ok: true, value: { instance: "default", cursor: "v1", instances: [], settings: { enabled: true }, templates: [],
+      capabilities: { version: 1, managed_sessions: true },
+      live: { session: "main", workspace: "/main", messages: [], permissions: [], tickets: [
+        { ticket: { assignment: { ticket: 12 }, objective: "Check build", phase: "Running" }, attempts: [{ resources: { session: row.sessionId } }] },
+      ] },
+    } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await deviceMenu(app, "dev-b");
+  await app.press("device-agent-dev-b");
+  await app.waitFor("agent-worker-worker-id");
+  await app.press("agent-worker-worker-id");
+  await app.waitFor("text:Reading build script.");
+  await app.waitFor("text:Building project.");
+  await app.waitFor("text:Worker finished.");
+  expect(host.fleetCalls.find(c => c.command === "device_agent_control" && (c.args.request as {action: string}).action === "session_page")?.target).toBe("dev-b");
+});
+
+test("following new sessions opens a new worker workspace on its owning device only", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  const main = { instance: "default", sessionId: "main", title: "SuperAgent · default",
+    workspace: "/srv/infra", workspaceId: "workspace-2", online: true, canSend: true, current: true, running: false };
+  const worker = { ...main, sessionId: "new-worker", ticket: 1, workspace: "/worktree", workspaceId: "tree-id", title: "Worker #1" };
+  let dispatched = false;
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request: { action: string; session?: string } };
+    if (frame.action === "open_workspace") return { ok: true, value: { id: "tree-id", name: "tree", rootPath: "/worktree", workspaceKind: "local" } };
+    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.request.action === "session_catalog") return { ok: true, value: { version: 1, rows: dispatched ? [main, worker] : [main] } };
+    if (frame.request.action === "watch") return { ok: false, error: "peer disconnected" };
+    if (frame.request.action === "session_page") return { ok: true, value: {
+      row: worker, cursor: "ready", turns: [], earlier: false, permissions: [],
+    } };
+    return { ok: true, value: { instance: "default", cursor: "v1", instances: [], settings: { enabled: true }, templates: [],
+      capabilities: { version: 1, managed_sessions: true },
+      live: { session: "main", workspace: main.workspace, messages: [], permissions: [], tickets: [] },
+    } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await deviceMenu(app, "dev-b");
+  await app.press("device-agent-dev-b");
+  await app.waitFor("agent-follow-new");
+  expect(host.fleetCalls.some(c => c.command === "open_workspace")).toBe(false);
+  dispatched = true;
+  await app.press("agent-follow-new");
+  await app.waitFor("managed-input");
+  expect(host.fleetCalls.filter(c => c.command === "open_workspace")).toEqual([
+    { command: "open_workspace", target: "dev-b", args: { request: { path: "/worktree", createLocal: true } } },
+  ]);
+  expect(host.fleetCalls.find(c => c.command === "device_agent_control" && (c.args.request as {action: string}).action === "session_page"))
+    .toMatchObject({ target: "dev-b", args: { request: { session: "new-worker" } } });
+});
+
+
+test("an offline managed session is readable alongside local chats after reopening its workspace", async () => {
+  const backend = localWorkspaceBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  const row = { instance: "default", sessionId: "archived", workspace: "/b", workspaceId: "b", title: "SuperAgent · default",
+    online: false, canSend: false, running: false };
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request: { action: string } };
+    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.request.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
+    return { ok: true, value: {
+      row, cursor: "offline", earlier: false, permissions: [],
+      turns: [{ turnId: "past", turnIndex: 0, kind: "user_dialog", status: "done", settled: true,
+        user: { id: "user", text: "Check the release", timestampMs: 1 }, startTimeMs: 1, assistantTimestampMs: 2,
+        items: [{ kind: "text", id: "result", roundIndex: 0, text: "Release checked." }] }],
+    } };
+  };
+  const host = fleetObpHost(backend, { fleet: null });
+  const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await app.waitFor("id:sidebar-session-archived");
+  await app.press("id:sidebar-session-archived");
+  await app.waitFor("text:Release checked.");
+  expect(app.shows("managed-input")).toBe(false);
+  await app.press("id:sidebar-session-b1");
+  expect(app.texts().includes("Release checked.")).toBe(false);
+  expect(host.fleetCalls.length).toBe(0);
 });

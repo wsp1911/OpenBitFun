@@ -4857,6 +4857,13 @@ export const enUSMessages = {
   "settings.insights.switchDevice": "Switch to {{device}}",
   // end P-UI insights (wave 17)
   // P-UI device jobs (wave 17)
+  "deviceAgent.followNew": "Automatically open new sessions in this window",
+  "deviceAgent.openMain": "Open main session",
+  "deviceAgent.openWorker": "Open worker session",
+  "deviceAgent.manage": "Manage SuperAgent",
+  "deviceAgent.unavailable": "Session or workspace unavailable on this device",
+  "deviceAgent.readOnly": "This session is read-only. Check the instance and task in SuperAgent.",
+  "deviceAgent.managedOnly": "Send messages through the SuperAgent session input.",
   "deviceAgent.title": "Device SuperAgent",
   "deviceAgent.main": "Main session",
   "deviceAgent.tasks": "Tasks",

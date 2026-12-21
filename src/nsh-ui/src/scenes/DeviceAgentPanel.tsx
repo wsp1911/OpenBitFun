@@ -1,10 +1,17 @@
 // The device owns the profile, authorization, queue and actions. This sheet
 // holds only the selected target, unsaved edits and transient review state.
-import { cleanup, List, signal, Text, View } from "nsh";
-import { invokeCommand } from "../bridge";
+import { cleanup, computed, effect, List, Scroll, signal, Text, untracked, View } from "nsh";
+import { backendConnection, fleetActive, invokeCommand } from "../bridge";
+import type { WorkspaceRecord } from "../api";
+import { deviceTree } from "../deviceTree";
+import { activeWorkspaceKey, composerText, focusPane, navigateScene, openSessionList, selectOpenedWorkspace, runStep, selectSession, workspaces } from "../state";
+import {
+  managedPage, managedTarget, managedBusy, managedError, managedDraft, managedAction, managedFollowing,
+  managedRows, refreshManaged,
+} from "../managedSessions";
 import { formatCount, formatTimestamp } from "../format";
 import { localizeHostError, tr, type MessageKey } from "../i18n";
-import { layout, palette, radii, space, textStyle } from "../theme";
+import { compactLayout, layout, palette, radii, space, textStyle } from "../theme";
 import { ModalDialog } from "../ui/overlays";
 import { Button, ConfigRow, InlineBanner, InputBox, SegmentedTabs, ToggleSwitch } from "../ui/primitives";
 
@@ -36,7 +43,7 @@ type Task = {
 type Message = { seq: number; role: string; text: string; origin?: string; ticket?: number };
 type Review = { ticket: number; revision: number; digest: string; base: string; patch: string; repository?: string; branch: string; can_publish: boolean };
 type Overview = {
-  templates: Rule[]; instance: string; instances: string[]; settings: Settings; error?: string; cursor: string; capabilities: { version: number };
+  templates: Rule[]; instance: string; instances: string[]; settings: Settings; error?: string; cursor: string; capabilities: { version: number; managed_sessions?: boolean };
   live?: {
     github?: { state: "starting" | "ready" | "error" | "webhook"; last_success?: number; next?: number; error?: string };
     workspace: string; session: string; revision: number; pending: number; tickets: Task[]; messages: Message[];
@@ -93,6 +100,9 @@ function accept(view: Overview, reset: boolean) {
   overview.set(view);
   if (reset) { clearCredentials(); draft.set(view.settings); }
   if (!view.live) tab.set("config");
+  if (reset && view.capabilities.managed_sessions && selected()) {
+    void refreshManaged(selected()!.target).catch(e => { if (overview() === view) error.set(localizeHostError(String(e))); });
+  }
 }
 async function observe(epoch: number) {
   try {
@@ -250,6 +260,7 @@ function SettingsForm() {
       </Each>
     </View>
     <Text style={secondary()}>{tr("deviceAgent.scope")}</Text>
+    <If when={overview()?.capabilities.managed_sessions}><FollowOption /></If>
     <InputBox label={tr("deviceAgent.model")} value={draft()!.model} onChange={model => edit({ model })} accessibilityLabel="agent-model" />
     <InputBox label={tr("deviceAgent.worker")} value={draft()!.worker_model} onChange={worker_model => edit({ worker_model })} />
     <InputBox label={tr("deviceAgent.workers")} value={String(draft()!.workers)} onChange={value => edit({ workers: Number(value) })} />
@@ -280,7 +291,7 @@ function SettingsForm() {
     </If>
     <View style={row}>
       <Button label={tr("deviceAgent.enable")} variant="primary" disabled={busy() || instance() !== selected()?.instance}
-        accessibilityLabel="agent-save" onPress={() => void perform({ action: "save", settings: draft(), credentials: credentials() }, () => { if (live()) tab.set("main"); })} />
+        accessibilityLabel="agent-save" onPress={() => void perform({ action: "save", settings: draft(), credentials: credentials() }, () => { if (live()) { tab.set("main"); if (followChoice()) openManaged(live()!.session); } })} />
       <If when={overview()?.settings.enabled}>
         <Button label={tr("deviceAgent.disable")} disabled={busy()} onPress={() => void perform({ action: "disable", version: overview()!.settings.version })} />
       </If>
@@ -288,7 +299,176 @@ function SettingsForm() {
   </View>;
 }
 
+async function revealSession(target: string, sessionId: string, fromPanel = false) {
+  const connection = backendConnection();
+  const panel = selected();
+  const data = await refreshManaged(target);
+  if (connection !== backendConnection() || (fromPanel && panel !== selected())) return;
+  const session = data.rows.find(r => r.sessionId === sessionId);
+  if (!session) throw new Error(tr("deviceAgent.unavailable"));
+  const opened = fleetActive()
+    ? deviceTree().find(d => d.deviceId === target)?.workspaces.some(w => w.workspaceId === session.workspaceId)
+    : workspaces().some(w => w.id === session.workspaceId);
+  if (!opened) {
+    const record = await invokeCommand<WorkspaceRecord>("open_workspace", {
+      path: session.workspace, createLocal: true,
+    }, { target: target || undefined, requireFleet: !!target });
+    if (connection !== backendConnection() || (fromPanel && panel !== selected())) return;
+    if (record?.id !== session.workspaceId) throw new Error(tr("workspace.directoryUnavailable"));
+    await selectOpenedWorkspace(record, target);
+  }
+  if (connection !== backendConnection() || (fromPanel && panel !== selected())) return;
+  focusPane(0);
+  selectSession(sessionId, target, session.workspaceId);
+  if (managedTarget()?.row.sessionId !== sessionId || activeWorkspaceKey()?.workspaceId !== session.workspaceId) {
+    throw new Error(tr("deviceAgent.unavailable"));
+  }
+  const follow = managedFollowing();
+  if (follow?.target === target && follow.instance === session.instance) follow.seen.add(sessionId);
+  if (fromPanel) close();
+  navigateScene("sessions");
+}
+
+function openManaged(sessionId: string) {
+  const panel = selected();
+  if (!panel) return;
+  void revealSession(panel.target, sessionId, true).catch(e => {
+    if (panel === selected()) error.set(localizeHostError(String(e)));
+  });
+}
+
+// Follow is a per-window navigation choice. Other clients of this device
+// should never lose focus when a worker starts.
+function watchDirectory(target: string) {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => { stopped = true; if (timer !== undefined) clearTimeout(timer); });
+  const connection = backendConnection();
+  const refresh = async () => {
+    try {
+      const next = await refreshManaged(target);
+      if (stopped || connection !== backendConnection()) return;
+      const following = managedFollowing();
+      const follow = following?.target === target ? following : null;
+      if (follow && !managedBusy() && !managedDraft() && !managedPage()?.permissions.length &&
+          !(managedTarget() === null && composerText()) &&
+          (!selected() || (followChoice() && tab() === "main" && !busy() && !review()))) {
+        const created = next.rows.find(r => r.instance === follow.instance && r.current && r.online &&
+          !follow.seen.has(r.sessionId));
+        if (created) {
+          follow.seen.add(created.sessionId);
+          if (selected()) openManaged(created.sessionId);
+          else await runStep(() => revealSession(target, created.sessionId));
+        }
+      }
+      if (!stopped) timer = setTimeout(() => void refresh(), follow || next.rows.length ? 3000 : 30000);
+    } catch {
+      // Older peers do not advertise managed sessions. The panel exposes
+      // the explicit error when a user requests the unsupported operation.
+      if (!stopped) timer = setTimeout(() => void refresh(), 30000);
+    }
+  };
+  void refresh();
+}
+function followChoice() {
+  const value = managedFollowing();
+  return !!value && value.target === selected()?.target && value.instance === selected()?.instance;
+}
+function FollowOption() {
+  return <ConfigRow label={tr("deviceAgent.followNew")} divider={false}>
+    <ToggleSwitch value={followChoice()} accessibilityLabel="agent-follow-new" onChange={enabled => {
+      const panel = selected();
+      if (!panel) return;
+      const seen = new Set(managedRows(panel.target).map(r => r.sessionId));
+      const existing = live();
+      if (existing) {
+        seen.add(existing.session);
+        for (const t of existing.tickets) for (const a of t.attempts) {
+          if (a.resources?.session) seen.add(a.resources.session);
+        }
+      }
+      managedFollowing.set(enabled ? { target: panel.target, instance: panel.instance, seen } : null);
+    }} />
+  </ConfigRow>;
+}
+
+export function ManagedHeader() {
+  const session = () => managedPage()?.row ?? managedTarget()?.row;
+  const main = () => managedRows(managedTarget()?.target ?? "").find(r => r.instance === session()?.instance && !r.ticket);
+  return <View style={{ ...row, paddingHorizontal: space.md, paddingVertical: space.sm }}>
+    <If when={compactLayout()}>
+      <Button size="sm" label={tr("common.back")} onPress={() => openSessionList()} />
+    </If>
+    <View style={{ flex: 1, minWidth: 0 }}>
+      <Text style={textStyle("label", { color: palette().text })}>{session()?.title}</Text>
+      <Text style={secondary()}>{session()?.workspace}</Text>
+    </View>
+    <Text style={secondary()}>{session()?.running ? tr("deviceAgent.Running") : session()?.phase ? tr(`deviceAgent.${session()?.phase}` as MessageKey) : ""}</Text>
+    <If when={session()?.ticket ? main() : undefined}>
+      {entry => <Button size="sm" label={tr("deviceAgent.main")} accessibilityLabel="managed-main"
+        onPress={() => void runStep(() => revealSession(managedTarget()!.target, entry().sessionId))} />}
+    </If>
+    <Button size="sm" label={tr("deviceAgent.manage")} accessibilityLabel="managed-control" onPress={() => {
+      const current = managedTarget();
+      if (current) openDeviceAgent(current.target, deviceTree().find(d => d.deviceId === current.target)?.name ?? tr("device.thisDevice"), current.row.instance);
+    }} />
+  </View>;
+}
+
+export function ManagedComposer() {
+  const session = () => managedPage()?.row;
+  return <View style={{ padding: space.md, gap: space.sm, width: "100%", maxWidth: layout.conversationWidth, alignSelf: "center" }}>
+    <If when={managedError()}>{msg => <InlineBanner tone="danger" message={msg()} />}</If>
+    <Each of={managedPage()?.permissions ?? []} key={p => p.permission}>
+      {p => <View style={card()}>
+        <Scroll style={{ maxHeight: 160, minHeight: 0 }} scrollbar={true}>
+          <Text style={secondary()}>{p().action} · {JSON.stringify(p().resources)}</Text>
+          <Text style={textStyle("mono", { color: palette().text })}>{JSON.stringify(p().details)}</Text>
+        </Scroll>
+        <View style={row}>
+          <Button label={tr("deviceAgent.allow")} disabled={managedBusy()} accessibilityLabel="managed-approve"
+            onPress={() => void managedAction({ id: p().permission, approve: true })} />
+          <Button label={tr("deviceAgent.deny")} disabled={managedBusy()} onPress={() => void managedAction({ id: p().permission, approve: false })} />
+        </View>
+      </View>}
+    </Each>
+    <If when={session()?.canSend} else={<If when={session()}><Text style={secondary()}>{tr("deviceAgent.readOnly")}</Text></If>}>
+      <View style={row}>
+        <InputBox multiline minHeight={56} style={{ flex: 1 }} accessibilityLabel="managed-input"
+          value={managedDraft()} onChange={v => managedDraft.set(v)}
+          placeholder={tr(session()?.canAnswer ? "deviceAgent.answer" : session()?.ticket ? "deviceAgent.follow" : "deviceAgent.message")} />
+        <Button variant="primary" label={tr("common.send")} disabled={managedBusy() || !managedDraft().trim()} accessibilityLabel="managed-send"
+          onPress={() => void managedAction()} />
+      </View>
+    </If>
+  </View>;
+}
+
 function Inbox() {
+  return <If when={overview()?.capabilities.managed_sessions} else={<LegacyInbox />}>
+    <View style={{ gap: space.md }}>
+      <View style={card()}>
+        <Text style={secondary()}>{live()?.workspace}</Text>
+        <Button label={tr("deviceAgent.openMain")} variant="primary" accessibilityLabel="agent-open-main"
+          onPress={() => openManaged(live()!.session)} />
+        <FollowOption />
+      </View>
+      <List<Task> viewport="parent" each={live()?.tickets ?? []} estimatedItemSize={80}
+        keyExtractor={task => String(task.ticket.assignment.ticket)} contentStyle={{ gap: space.sm }}>
+        {item => <View style={card()}>
+          <Text style={secondary()}>#{item().ticket.assignment.ticket} · {tr(`deviceAgent.${item().ticket.phase}` as MessageKey)}</Text>
+          <Text style={textStyle("body", { color: palette().text })}>{item().ticket.objective}</Text>
+          <If when={item().attempts.at(-1)?.resources?.session}>{session =>
+            <Button label={tr("deviceAgent.openWorker")} accessibilityLabel={`agent-worker-${session()}`} onPress={() => openManaged(session())} />
+          }</If>
+        </View>}
+      </List>
+    </View>
+  </If>;
+}
+
+// A connected device may run a build without managed transcript reads.
+function LegacyInbox() {
   return <View style={{ gap: space.md }}>
     <Text style={secondary()}>{live()?.workspace} · {live()?.session}</Text>
     <InputBox multiline minHeight={68} value={message()} placeholder={tr("deviceAgent.message")}
@@ -318,6 +498,9 @@ function TicketCard(props: { task: Task }) {
     <Text style={textStyle("body", { color: palette().text })}>{ticket().objective}</Text>
     <If when={ticket().report}>{report => <Text style={secondary()}>{report().summary}</Text>}</If>
     <View style={row}>
+      <If when={overview()?.capabilities.managed_sessions ? props.task.attempts.at(-1)?.resources?.session : undefined}>
+        {id => <Button size="sm" label={tr("deviceAgent.openWorker")} accessibilityLabel={`agent-open-${id()}`} onPress={() => openManaged(id())} />}
+      </If>
       <Button size="sm" variant="ghost" label={tr("deviceAgent.attempts")} onPress={() => detail.set(!detail())} />
       <If when={props.task.can_diff}>
         <Button size="sm" label={tr("deviceAgent.review")} disabled={busy()} onPress={() => void perform({ action: "diff", ticket: id() })} />
@@ -331,7 +514,12 @@ function TicketCard(props: { task: Task }) {
     </View>
     <If when={detail()}>
       <Each of={props.task.attempts}>
-        {a => <Text style={secondary()}>#{a().assignment.generation} · {a().resources?.session} · {a().resources?.workspace} · {a().resources?.baseline}</Text>}
+        {a => <View style={{ gap: space.sm }}>
+          <Text style={secondary()}>#{a().assignment.generation} · {a().resources?.session} · {a().resources?.workspace} · {a().resources?.baseline}</Text>
+          <If when={overview()?.capabilities.managed_sessions ? a().resources?.session : undefined}>
+            {id => <Button size="sm" label={tr("deviceAgent.openWorker")} onPress={() => openManaged(id())} />}
+          </If>
+        </View>}
       </Each>
       <Text style={secondary()}>{ticket().report?.evidence.join("\n")}</Text>
     </If>
@@ -403,6 +591,13 @@ function ReviewPane() {
 }
 export function DeviceAgentSheet() {
   cleanup(close);
+  const targets = computed(() => JSON.stringify(deviceTree().map(n => fleetActive() ? n.deviceId : "")));
+  effect(() => {
+    backendConnection();
+    managedFollowing();
+    const devices = JSON.parse(targets()) as string[];
+    untracked(() => { for (const target of devices) watchDirectory(target); });
+  });
   return <ModalDialog open={!!selected()} size="lg" title={`${tr("deviceAgent.title")} · ${selected()?.name ?? ""} / ${selected()?.instance ?? ""}`}
     accessibilityLabel="device-agent-sheet" onClose={close}>
     <View style={{ maxWidth: layout.pageWidth, minWidth: 0, gap: space.md }}>

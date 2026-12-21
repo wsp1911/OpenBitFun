@@ -20,6 +20,7 @@ mod delivery;
 mod github;
 mod management;
 mod owner;
+mod transcript;
 pub use management::DeviceAgentRequest;
 pub use owner::{boot, control, shutdown};
 mod operator;
@@ -164,6 +165,7 @@ impl Service {
         queue.run(move |b| b.bind_sources(&sources)).await?;
         let io = Arc::new(operator::LocalIo {
             queue: queue.clone(),
+            transcripts: transcript::Streams::new(state.clone()),
             interactive: managed || console_path.is_some(),
             console_enabled: console_path.is_some(),
             pending: Default::default(),

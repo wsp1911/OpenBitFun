@@ -18,6 +18,18 @@ pub struct DeviceAgentRequest {
 #[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
 enum Action {
     View,
+    SessionCatalog,
+    SessionPage {
+        session: String,
+        before: Option<usize>,
+        cursor: Option<String>,
+    },
+    SessionInput {
+        session: String,
+        id: String,
+        text: String,
+        revision: Option<u64>,
+    },
     Watch {
         cursor: String,
     },
@@ -488,6 +500,71 @@ impl Live {
         Ok(None)
     }
 
+    async fn catalog(&self, only: Option<&str>) -> Result<Vec<transcript::Row>> {
+        let host = &self.host;
+        let mut main = transcript::Row::new(
+            host.instance_id(),
+            host.main_session().into(),
+            host.main_workspace(),
+        )?;
+        main.running = self.io.transcripts.running(&main.session_id);
+        if only == Some(&main.session_id) {
+            return Ok(vec![main]);
+        }
+        let mut rows = if only.is_none() { vec![main] } else { vec![] };
+        let snapshot = host.snapshot()?;
+        let mut history = self.attempts.lock().await;
+        for t in snapshot.tickets.iter().rev() {
+            let id = t.assignment.ticket;
+            let item = history.entry(id).or_default();
+            if item.0 != t.revision || item.1.is_empty() {
+                *item = (t.revision, host.attempts(id)?);
+            }
+            for a in item.1.iter().rev() {
+                let Some(res) = &a.resources else { continue };
+                if only.is_some_and(|id| id != res.session) {
+                    continue;
+                }
+                let Some(workspace) = res.workspace.as_deref() else {
+                    continue;
+                };
+                // An operator can remove a finished worktree. Its stale receipt
+                // must not prevent the other sessions from being discovered.
+                if !Path::new(workspace).is_dir() {
+                    continue;
+                }
+                let mut row = transcript::Row::new(
+                    host.instance_id(),
+                    res.session.clone(),
+                    workspace.into(),
+                )?;
+                row.ticket = Some(id);
+                row.generation = Some(a.assignment.generation);
+                row.title = format!(
+                    "Worker #{id}.{} · {}",
+                    a.assignment.generation,
+                    t.objective.chars().take(80).collect::<String>()
+                );
+                row.current = a.assignment == t.assignment;
+                row.phase = Some(a.phase.clone());
+                row.running = self.io.transcripts.running(&res.session);
+                row.can_send = row.current
+                    && !matches!(t.phase, Phase::Stopped | Phase::Stopping | Phase::Dropped)
+                    && snapshot
+                        .policy
+                        .project
+                        .as_ref()
+                        .is_some_and(|p| p.id == a.assignment.project);
+                row.can_answer = row.can_send && t.phase == Phase::AwaitingAnswer;
+                row.revision = t.revision;
+                rows.push(row);
+                if only.is_some() {
+                    return Ok(rows);
+                }
+            }
+        }
+        Ok(rows)
+    }
     async fn view(&self) -> Result<Value> {
         let snapshot = self.host.snapshot()?;
         let mut tickets = Vec::new();
@@ -542,13 +619,32 @@ impl Live {
 #[derive(Default)]
 struct Slot {
     settings: Settings,
+    archived: Vec<transcript::Row>,
     live: Option<Live>,
     error: Option<String>,
 }
 impl Slot {
+    async fn catalog(&self) -> Result<Vec<transcript::Row>> {
+        match &self.live {
+            Some(live) => live.catalog(None).await,
+            None => Ok(self.archived.clone()),
+        }
+    }
+    async fn row(&self, session: &str) -> Result<transcript::Row> {
+        match &self.live {
+            Some(live) => live.catalog(Some(session)).await?.pop(),
+            None => self
+                .archived
+                .iter()
+                .find(|row| row.session_id == session)
+                .cloned(),
+        }
+        .context("unknown managed session")
+    }
+
     async fn start(&mut self, name: &str) {
-        self.error = None;
         if self.settings.enabled {
+            self.error = None;
             match Live::start(name, &self.settings).await {
                 Ok(live) => self.live = Some(live),
                 Err(e) => self.error = Some(format!("{e:#}")),
@@ -589,7 +685,23 @@ impl Manager {
             else {
                 continue;
             };
+            // A damaged read-only index must not take other instances offline.
+            let archive = JsonFileStore
+                .read_optional::<Vec<transcript::Row>>(&dir.join(format!("{name}.sessions.json")))
+                .await;
+            let (mut archived, error) = match archive {
+                Ok(rows) => (rows.unwrap_or_default(), None),
+                Err(err) => (
+                    vec![],
+                    Some(format!("Cannot read archived sessions: {err}")),
+                ),
+            };
+            for row in &mut archived {
+                row.offline();
+            }
             let slot = Slot {
+                archived,
+                error,
                 settings: JsonFileStore
                     .read_optional(&entry.path())
                     .await?
@@ -613,6 +725,14 @@ impl Manager {
         }
     }
     pub(super) async fn handle(&self, r: DeviceAgentRequest) -> Result<Value> {
+        if matches!(r.action, Action::SessionCatalog) {
+            let entries = self.slots.lock().await.clone();
+            let mut rows = Vec::new();
+            for slot in entries.values() {
+                rows.extend(slot.read().await.catalog().await?);
+            }
+            return Ok(json!({"version":1,"rows":rows}));
+        }
         if let Action::Watch { cursor } = &r.action {
             // Bounded long poll. Never retain the instance lock between reads.
             for _ in 0..12 {
@@ -661,6 +781,89 @@ impl Manager {
         }
         match r.action {
             Action::View => {}
+            Action::SessionPage {
+                session,
+                before,
+                cursor,
+            } => {
+                let s = slot.read().await;
+                let row = s.row(&session).await?;
+                let mut permissions = vec![];
+                let streams = if let Some(live) = &s.live {
+                    permissions = live
+                        .io
+                        .pending
+                        .lock()
+                        .await
+                        .values()
+                        .filter(|(v, tx)| !tx.is_closed() && v["session"] == session)
+                        .map(|(v, _)| v.clone())
+                        .collect::<Vec<_>>();
+                    live.io.transcripts.clone()
+                } else {
+                    transcript::Streams::offline(
+                        self.dir
+                            .parent()
+                            .context("invalid device root")?
+                            .join("superagents")
+                            .join(&name),
+                    )
+                };
+                // Reading older journal files must not block edits to the profile.
+                drop(s);
+                let version = format!(
+                    "{}/{:x}",
+                    streams.cursor(&session)?,
+                    Sha256::digest(serde_json::to_vec(&(&row, &permissions))?)
+                );
+                if before.is_none() && cursor.as_ref() == Some(&version) {
+                    return Ok(Value::Null);
+                }
+                let tail = cursor
+                    .as_deref()
+                    .filter(|_| before.is_none())
+                    .and_then(|previous| streams.tail(&session, previous));
+                let mut page = match tail {
+                    Some(page) => page,
+                    None => streams.page(&row, before).await?,
+                };
+                page["cursor"] = json!(version);
+                page["row"] = json!(row);
+                page["permissions"] = json!(permissions);
+                return Ok(page);
+            }
+            Action::SessionInput {
+                session,
+                id,
+                text,
+                revision,
+            } => {
+                let s = slot.read().await;
+                let live = s.live.as_ref().context("instance offline")?;
+                let row = s.row(&session).await?;
+                ensure!(row.can_send, "session no longer accepts input");
+                ensure!(
+                    !text.trim().is_empty() && text.len() <= 65536,
+                    "invalid input"
+                );
+                let action = if row.can_answer {
+                    ensure!(revision == Some(row.revision), "stale answer");
+                    Action::Answer {
+                        ticket: row.ticket.context("missing ticket")?,
+                        revision: row.revision,
+                        text,
+                    }
+                } else {
+                    ensure!(revision.is_none(), "question already answered");
+                    Action::Send {
+                        id,
+                        text,
+                        ticket: row.ticket,
+                    }
+                };
+                live.apply(action).await?;
+                return Ok(json!({"accepted":true}));
+            }
             Action::DetectGithub { repository } => {
                 use openbitfun_core::service::git::execute_git_readonly_command;
                 ensure!(
@@ -753,6 +956,14 @@ impl Manager {
                 let mut next = s.settings.clone();
                 next.version += 1;
                 next.enabled = false;
+                let mut archived = s.catalog().await?;
+                for row in &mut archived {
+                    row.offline();
+                }
+                JsonFileStore
+                    .write_atomic_strict(&self.dir.join(format!("{name}.sessions.json")), &archived)
+                    .await?;
+                s.archived = archived;
                 JsonFileStore.write_atomic_strict(&path, &next).await?;
                 s.settings = next;
                 s.error = None;
@@ -783,7 +994,7 @@ impl Manager {
             require_addressed: false,
         });
         let mut view = json!({"templates":templates,"instance":name,"instances":names,"settings":s.settings,"error":s.error,"live":live,
-            "capabilities":{"version":1,"local_git":true,"remote_workspace":false,"detached_worker":false}});
+            "capabilities":{"version":1,"managed_sessions":true,"local_git":true,"remote_workspace":false,"detached_worker":false}});
         view["cursor"] = json!(format!("{:x}", Sha256::digest(serde_json::to_vec(&view)?)));
         Ok(view)
     }
@@ -890,7 +1101,9 @@ pub(super) async fn exercise() -> Result<()> {
     let mut wrong = settings.clone();
     wrong.project_actors = "mallory".into();
     assert!(wrong.config("default").is_err());
-    cfg.state_root = Some(dir.path().join("state"));
+    let profiles = dir.path().join("device-agents");
+    tokio::fs::create_dir_all(&profiles).await?;
+    cfg.state_root = Some(dir.path().join("superagents"));
     let main = Arc::new(Script {
         write: true,
         ..Default::default()
@@ -916,12 +1129,13 @@ pub(super) async fn exercise() -> Result<()> {
         stop,
         job,
     };
-    let manager = Manager::restore(dir.path().to_owned()).await?;
+    let manager = Manager::restore(profiles.clone()).await?;
     manager.slots.lock().await.insert(
         "default".into(),
         Arc::new(tokio::sync::RwLock::new(Slot {
             settings,
             live: Some(live),
+            archived: vec![],
             error: None,
         })),
     );
@@ -931,6 +1145,14 @@ pub(super) async fn exercise() -> Result<()> {
             action,
         })
     };
+    let main_id = host.main_session().to_string();
+    let page = |id: &str| Action::SessionPage {
+        session: id.into(),
+        cursor: None,
+        before: None,
+    };
+    assert!(request(page("../default")).await.is_err());
+    assert_eq!(request(page(&main_id)).await?["turns"], json!([]));
     request(Action::Pause {
         version: 1,
         paused: true,
@@ -943,10 +1165,11 @@ pub(super) async fn exercise() -> Result<()> {
     .await
     .is_err());
     for _ in 0..2 {
-        request(Action::Send {
+        request(Action::SessionInput {
+            session: main_id.clone(),
             id: "owner-message".into(),
             text: "create the file".into(),
-            ticket: None,
+            revision: None,
         })
         .await?;
     }
@@ -972,6 +1195,27 @@ pub(super) async fn exercise() -> Result<()> {
             .count(),
         1
     );
+    let catalog = request(Action::SessionCatalog).await?;
+    assert_eq!(catalog["rows"][0]["sessionId"], main_id);
+    assert_ne!(
+        catalog["rows"][0]["workspaceId"],
+        catalog["rows"][1]["workspaceId"]
+    );
+    assert_eq!(catalog["rows"][1]["running"], true);
+    let worker_id = catalog["rows"][1]["sessionId"].as_str().unwrap();
+    let active = request(page(worker_id)).await?;
+    assert_eq!(active["turns"][0]["status"], "active");
+    assert!(active["turns"][0]["user"]["text"]
+        .as_str()
+        .unwrap()
+        .contains("add file"));
+    assert!(request(Action::SessionPage {
+        session: worker_id.into(),
+        before: None,
+        cursor: Some(active["cursor"].as_str().unwrap().into())
+    })
+    .await?
+    .is_null());
     worker.resume.notify_one();
     let id = loop {
         let state = request(Action::View).await?;
@@ -980,6 +1224,22 @@ pub(super) async fn exercise() -> Result<()> {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
+    let update = request(Action::SessionPage {
+        session: worker_id.into(),
+        before: None,
+        cursor: Some(active["cursor"].as_str().unwrap().into()),
+    })
+    .await?;
+    assert_eq!(update["tail"]["turnId"], active["turns"][0]["turnId"]);
+    assert!(update.get("turns").is_none());
+    let waiting = request(page(worker_id)).await?;
+    assert_eq!(waiting["permissions"][0]["permission"], id);
+    assert!(waiting["turns"][0]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["tool"]["name"] == "Write"));
+    assert_eq!(request(page(&main_id)).await?["permissions"], json!([]));
     assert!(request(Action::Permit {
         id: "other".into(),
         approve: true
@@ -999,6 +1259,28 @@ pub(super) async fn exercise() -> Result<()> {
         }
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
+    let worker_history = request(page(worker_id)).await?;
+    assert_eq!(worker_history["turns"][0]["status"], "done");
+    assert!(worker_history["turns"][0]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["tool"]["name"] == "AssignmentReport"));
+    let history = request(page(&main_id)).await?;
+    assert_eq!(history["turns"][0]["user"]["text"], "create the file");
+    assert!(history["turns"][1]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|i| i["text"] == "completed"));
+    let older = request(Action::SessionPage {
+        session: main_id.clone(),
+        before: Some(history["turns"][1]["turnIndex"].as_u64().unwrap() as usize),
+        cursor: None,
+    })
+    .await?;
+    assert_eq!(older["turns"], json!([history["turns"][0]]));
+    assert_eq!(older["earlier"], false);
     let diff = request(Action::Diff { ticket }).await?;
     assert_eq!(
         diff["can_publish"], false,
@@ -1045,6 +1327,14 @@ pub(super) async fn exercise() -> Result<()> {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     request(Action::Stop { ticket }).await?;
+    assert!(request(Action::SessionInput {
+        session: worker_id.into(),
+        id: "late-worker".into(),
+        text: "late".into(),
+        revision: None,
+    })
+    .await
+    .is_err());
     assert!(request(Action::Send {
         id: "late".into(),
         text: "late".into(),
@@ -1056,7 +1346,27 @@ pub(super) async fn exercise() -> Result<()> {
     io.queue.ingest(review).await?;
     io.queue.accept_one(&host).await?;
     request(Action::Disable { version: 4 }).await?;
-    let restored = Manager::restore(dir.path().to_owned()).await?;
+    let restored = Manager::restore(profiles).await?;
+    let offline = restored
+        .handle(DeviceAgentRequest {
+            instance: "default".into(),
+            action: page(&main_id),
+        })
+        .await?;
+    assert_eq!(offline["row"]["canSend"], false);
+    assert_eq!(offline["turns"], history["turns"]);
+    assert!(restored
+        .handle(DeviceAgentRequest {
+            instance: "default".into(),
+            action: Action::SessionInput {
+                session: main_id.clone(),
+                id: "offline".into(),
+                text: "offline".into(),
+                revision: None,
+            },
+        })
+        .await
+        .is_err());
     let v = restored
         .handle(serde_json::from_value(json!({"action":"view"}))?)
         .await?;

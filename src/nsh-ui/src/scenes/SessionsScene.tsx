@@ -1,3 +1,5 @@
+import { managedTarget, managedPage, managedError, managedRefresh, managedLoadingEarlier, earlierManaged, observeManaged } from "../managedSessions";
+import { ManagedHeader, ManagedComposer } from "./DeviceAgentPanel";
 /**
  * Sessions conversation viewport — combines OpenBitFun Tauri's `FlowChat` Muse
  * progressive-disclosure transcript and 3-band `ChatInput` dock with the calm,
@@ -4128,7 +4130,7 @@ function TurnFailureNotice(props: { turn: unknown; failure: TurnFailure; pane?: 
     !props.ephemeral && Boolean(interruptedRecoveryOf(props.turn)) && Boolean(recoveryTarget(props.pane ?? 0)) && !isBusy(),
   );
   const canRetry = computed(() =>
-    Boolean(prompt() || promptImages().length > 0 || referenceDraft()?.references.length) && !isBusy(),
+    (props.pane === 1 || !managedTarget()) && Boolean(prompt() || promptImages().length > 0 || referenceDraft()?.references.length) && !isBusy(),
   );
   const hasActions = computed(() =>
     hasModelAction() || hasGuidanceDiagnostic() || canResume() || canRetry(),
@@ -4639,7 +4641,7 @@ function TranscriptBlockCell(props: {
               text={r().text}
               timestamp={r().timestamp}
               turnId={r().turnId}
-              historyAction={r().historyAction}
+              historyAction={props.pane !== 1 && managedTarget() ? undefined : r().historyAction}
               showCopy={r().showCopy}
               images={r().images}
               referenceDraft={r().referenceDraft}
@@ -13895,7 +13897,7 @@ function createRegularSessionPaneModel(slot: RegularSessionSlot): SessionPaneMod
       const target = actionTarget();
       if (!target) return [];
       const items: DropdownMenuItem[] = [];
-      if (splitPaneOpen() && activeSessionId() && secondarySessionId()) {
+      if (!managedTarget() && splitPaneOpen() && activeSessionId() && secondarySessionId()) {
         items.push({
           id: `${slot.id}-swap-panes`,
           label: tr("sessions.splitSwap"),
@@ -14034,12 +14036,12 @@ const PRIMARY_SLOT: RegularSessionSlot = {
   workspaceRoot: activeWorkspaceRoot,
   workspaceFallbackName: () => activeWorkspace()?.name ?? "",
   sessionSummary: activeSession,
-  turns: sessionTurns,
-  turnsLoading,
-  hasEarlier: hasEarlierTurns,
-  loadingEarlier: loadingEarlierTurns,
-  canLoadEarlierNow: canLoadEarlierTurnsNow,
-  loadEarlier: loadEarlierTurns,
+  turns: () => managedTarget() ? managedPage()?.turns ?? [] : sessionTurns(),
+  turnsLoading: () => managedTarget() ? !managedPage() && !managedError() : turnsLoading(),
+  hasEarlier: () => managedTarget() ? !!managedPage()?.earlier : hasEarlierTurns(),
+  loadingEarlier: () => managedTarget() ? managedLoadingEarlier() : loadingEarlierTurns(),
+  canLoadEarlierNow: opts => managedTarget() ? !!managedPage()?.earlier && !managedLoadingEarlier() : canLoadEarlierTurnsNow(opts),
+  loadEarlier: opts => managedTarget() ? earlierManaged() : loadEarlierTurns(opts),
   loadTurns,
   registerAutoBackfillGuard: registerTranscriptAutoBackfillGuard,
   resumeAutoBackfill: resumePrimaryAutoBackfill,
@@ -15994,6 +15996,14 @@ function SessionPane(props: {
     inputRef = undefined;
   });
 
+  const managed = () => model.id === "primary" && managedTarget();
+  effect(() => {
+    const selected = managed();
+    if (selected) {
+      managedRefresh();
+      untracked(() => observeManaged(selected));
+    }
+  });
   const padX = () => projection.padX(compact);
   const column = createSessionColumn(padX);
 
@@ -16010,16 +16020,18 @@ function SessionPane(props: {
         controlInsets={props.controlInsets}
         style={props.style}
         header={
-          <SessionPaneHeader
+          <If when={managed()} else={<SessionPaneHeader
             model={model}
             runtime={runtime}
             isPrimarySlot={props.isPrimarySlot}
             paneToRight={props.paneToRight}
             auxPaneHosted={props.auxPaneHosted}
             compact={compact}
-          />
+          />}>
+            <ManagedHeader />
+          </If>
         }
-        banners={model.buildBanners(runtime, compact)}
+        banners={<If when={!managed()}>{model.buildBanners(runtime, compact)}</If>}
         transcript={
           <If when={!model.showEmptyPicker()} else={<SecondaryEmptyPicker />}>
             <SessionPaneTranscript
@@ -16031,7 +16043,7 @@ function SessionPane(props: {
           </If>
         }
         preComposer={
-          <If when={Boolean(model.ownSessionId())}>
+          <If when={!managed() && Boolean(model.ownSessionId())}>
             <>
               <If when={!model.isBtw}>
                 <SessionOfflineNotice deviceId={model.deviceId} accessibilityLabel={model.ids.offlineNoticeLabel} />
@@ -16058,8 +16070,10 @@ function SessionPane(props: {
           </If>
         }
         composer={
-          <If when={model.hasSession()}>
+          <If when={managed()} else={<If when={model.hasSession()}>
             <SessionPaneComposer model={model} runtime={runtime} compact={compact} />
+          </If>}>
+            <ManagedComposer />
           </If>
         }
       />
@@ -16276,7 +16290,7 @@ function SessionWorkspace(props: SessionsSceneProps) {
             }}
             onReset={() => setSessionSplitRatio(SESSION_SPLIT_DEFAULT_RATIO)}
           />
-          <If when={canSwapSplit() && dividerNear()}>
+          <If when={!managedTarget() && canSwapSplit() && dividerNear()}>
             <NativeButton
               tooltip={resolveTooltip(tr("sessions.splitSwap"))}
               accessibilityLabel="split-divider-swap"
