@@ -323,6 +323,9 @@ impl Live {
         };
         let mut service =
             Service::open_models(&cfg, model, worker, None, hooks.identities.clone(), true).await?;
+        if let Some(connection) = github.clone() {
+            hooks.readers.push(connection);
+        }
         service.github = github.clone();
         let stop = CancellationToken::new();
         Ok(Self {

@@ -36,6 +36,19 @@ pub trait TurnObserver: Send + Sync {
 /// The host keeps external receipts keyed by instance and effect ID.
 #[async_trait::async_trait]
 pub trait InstanceIo: Send + Sync {
+    /// Read-only source pages for admitted deliveries. The host resolves all
+    /// addresses, credentials and bindings. A missing page is normal for local input.
+    fn has_source_reader(&self) -> bool {
+        false
+    }
+    async fn source_page(
+        &self,
+        _delivery: &str,
+        _page: Option<u32>,
+        _refresh: bool,
+    ) -> Result<Option<serde_json::Value>> {
+        Ok(None)
+    }
     fn observe_turn(
         &self,
         _session: &str,
@@ -43,6 +56,11 @@ pub trait InstanceIo: Send + Sync {
         _effect: &Effect,
     ) -> Option<Box<dyn TurnObserver>> {
         None
+    }
+    /// Running repository code requires a separate, explicit approval.
+    /// A host's file policy can never authorize process execution.
+    async fn approve_tests(&self, _run: &Run, _request: &PermissionRequest) -> bool {
+        false
     }
     async fn approve_file(&self, _run: &Run, _request: &PermissionRequest) -> bool {
         false

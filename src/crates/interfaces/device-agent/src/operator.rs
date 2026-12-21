@@ -8,6 +8,7 @@ use tokio::sync::{oneshot, Mutex};
 
 pub(crate) struct LocalIo {
     pub queue: Queue,
+    pub readers: std::sync::OnceLock<Vec<Arc<dyn store::SourceReader>>>,
     pub transcripts: transcript::Streams,
     pub interactive: bool,
     pub console_enabled: bool,
@@ -16,6 +17,22 @@ pub(crate) struct LocalIo {
 
 #[async_trait]
 impl InstanceIo for LocalIo {
+    fn has_source_reader(&self) -> bool {
+        self.readers.get().is_some_and(|r| !r.is_empty())
+    }
+    async fn source_page(
+        &self,
+        delivery: &str,
+        page: Option<u32>,
+        refresh: bool,
+    ) -> Result<Option<serde_json::Value>> {
+        let Some(readers) = self.readers.get() else {
+            return Ok(None);
+        };
+        self.queue
+            .source_page(delivery, readers, page, refresh)
+            .await
+    }
     fn observe_turn(
         &self,
         session: &str,
@@ -23,6 +40,12 @@ impl InstanceIo for LocalIo {
         effect: &engine::Effect,
     ) -> Option<Box<dyn openbitfun_core::project_agent::TurnObserver>> {
         self.transcripts.begin(session, turn, effect)
+    }
+    async fn approve_tests(&self, run: &Run, req: &PermissionRequest) -> bool {
+        if self.console_enabled {
+            eprintln!("RunTests executes repository code as your OS user outside a sandbox. Approve only trusted code.");
+        }
+        self.approve_file(run, req).await
     }
     async fn approve_file(&self, run: &Run, req: &PermissionRequest) -> bool {
         if !self.interactive {

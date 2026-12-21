@@ -531,3 +531,33 @@ pub(super) async fn exercise_intake(options: &Options, cfg: &Config, q: &Queue) 
     })
     .await
 }
+
+#[async_trait]
+impl store::SourceReader for Connection {
+    fn connection(&self) -> &str {
+        "github"
+    }
+    async fn read(
+        &self,
+        event: &threadport::Event,
+        page: Option<u32>,
+    ) -> Result<threadport::ThreadPage> {
+        use threadport::ThreadReader;
+        let id = event
+            .path
+            .first()
+            .context("missing repository")?
+            .parse::<u64>()?;
+        let pin = self
+            .repos
+            .iter()
+            .find(|r| r.id == id)
+            .context("repository binding unavailable")?;
+        let repo = self.repository(&pin.full_name).await?;
+        Ok(self
+            .api
+            .conversation(&repo)
+            .read_thread(event, page)
+            .await?)
+    }
+}

@@ -84,6 +84,7 @@ pub(super) fn config(dir: &TempDir) -> Result<Config> {
 
 #[derive(Default)]
 pub(super) struct Script {
+    pub(super) issue: bool,
     pub(super) write: bool,
     pub(super) calls: AtomicUsize,
     pub(super) workers: AtomicUsize,
@@ -119,7 +120,12 @@ impl ModelProvider for Script {
         let worker = tools.iter().any(|t| t.name == "AssignmentContext");
         let last = messages.last().unwrap();
         let content = last.content.as_deref().unwrap_or_default();
-        ensure!(last.is_error != Some(true), "unexpected tool error");
+        let refused = last.is_error == Some(true);
+        ensure!(
+            !refused
+                || (self.issue && matches!(last.name.as_deref(), Some("SourceRead" | "RunTests"))),
+            "unexpected tool error"
+        );
         let (name, args) = match last.name.as_deref() {
             None if worker => {
                 if self.workers.fetch_add(1, Ordering::SeqCst) == 0 {
@@ -130,6 +136,46 @@ impl ModelProvider for Script {
             None => ("ProjectContext", json!({})),
             Some("ProjectContext") if content.contains("Review") => {
                 ("ProjectReply", json!({"text":"completed"}))
+            }
+            Some("ProjectContext") if self.issue => {
+                let data: Value = serde_json::from_str(content)?;
+                ensure!(data["Evaluate"]["requests"][0]["text"] == "@helper ");
+                ensure!(
+                    data["sources"][0]["thread"]["title"] == "add an AGENTS.MD",
+                    "{content}"
+                );
+                (
+                    "SourceRead",
+                    json!({"delivery":data["sources"][0]["delivery"],"page":1}),
+                )
+            }
+            Some("SourceRead") if self.issue && !refused => {
+                ensure!(content.contains("fresh page"));
+                ("SourceRead", json!({"delivery":"another-task"}))
+            }
+            Some("SourceRead") if self.issue => {
+                ensure!(content.contains("outside current task"), "{content}");
+                (
+                    "ProjectDecide",
+                    json!({"action":"dispatch","goal":{"objective":"add an AGENTS.MD","acceptance":["file exists"],"scope":"write"}}),
+                )
+            }
+            Some("AssignmentContext") if self.issue => {
+                let data: Value = serde_json::from_str(content)?;
+                ensure!(data["sources"][0]["thread"]["topic"]["text"] == "add an AGENTS.MD");
+                ensure!(data["inputs"][0]["text"] == "@helper ");
+                ("ListFiles", json!({}))
+            }
+            Some("ListFiles") if self.issue => {
+                ensure!(content.contains("sample.txt"), "{content}");
+                ("SearchFiles", json!({"query":"abc"}))
+            }
+            Some("SearchFiles") if self.issue => {
+                ensure!(content.contains("sample.txt:1: abc"), "{content}");
+                (
+                    "Write",
+                    json!({"file_path":"AGENTS.MD","content":"# Project instructions"}),
+                )
             }
             Some("ProjectContext") if content.contains("feishu:8") => (
                 "ProjectDecide",
@@ -145,6 +191,14 @@ impl ModelProvider for Script {
             ),
             Some("AssignmentContext") if self.write => {
                 ("Write", json!({"file_path":"new.txt","content":"new file"}))
+            }
+            Some("Write") if self.issue => ("RunTests", json!({"command":"node --test"})),
+            Some("RunTests") if self.issue => {
+                ensure!(refused, "unapproved tests were executed");
+                (
+                    "AssignmentReport",
+                    json!({"kind":"ready","summary":"added, test run declined"}),
+                )
             }
             Some("Write") => (
                 "AssignmentReport",
@@ -187,6 +241,7 @@ impl Capture {
 }
 fn hooks(sender: Arc<Capture>) -> Result<Hooks> {
     Ok(Hooks {
+        readers: vec![],
         identities: vec![],
         github: Some(Arc::new(github::Github::new(
             "github".into(),
@@ -1040,4 +1095,115 @@ fn managed_restart() -> Result<()> {
 #[test]
 fn github_credentials() -> Result<()> {
     isolated("github_credentials", crate::github::exercise_credentials())
+}
+
+#[test]
+fn issue_context_survives_dispatch() -> Result<()> {
+    isolated("issue_context_survives_dispatch", async {
+        #[derive(Default)]
+        struct Source(AtomicUsize);
+        #[async_trait]
+        impl store::SourceReader for Source {
+            fn connection(&self) -> &str {
+                "github"
+            }
+            async fn read(
+                &self,
+                e: &threadport::Event,
+                page: Option<u32>,
+            ) -> Result<threadport::ThreadPage> {
+                ensure!(e.path == ["42", "8"] && e.reply_to.is_none());
+                self.0.fetch_add(1, Ordering::SeqCst);
+                let body = if page.is_some() {
+                    "fresh page"
+                } else {
+                    "add an AGENTS.MD"
+                };
+                Ok(threadport::ThreadPage {
+                    resource: "fixture/repo#8".into(),
+                    kind: "issue".into(),
+                    title: "add an AGENTS.MD".into(),
+                    url: "https://github.com/fixture/repo/issues/8".into(),
+                    state: "open".into(),
+                    topic: threadport::ThreadMessage {
+                        id: "8".into(),
+                        author: "alice".into(),
+                        text: body.into(),
+                        truncated: false,
+                        location: None,
+                    },
+                    messages: vec![],
+                    page: 1,
+                    previous: None,
+                    next: None,
+                    warning: None,
+                })
+            }
+        }
+        let dir = tempfile::tempdir()?;
+        let mut cfg = config(&dir)?;
+        cfg.policy.allow_write = true;
+        cfg.policy.project.as_mut().unwrap().allow_write = true;
+        cfg.bindings[0].require_addressed = true;
+        let model = Arc::new(Script {
+            issue: true,
+            ..Default::default()
+        });
+        model.resume.notify_one();
+        let service =
+            Service::open_models(&cfg, model.clone(), model.clone(), None, vec![], true).await?;
+        let io = service.io.clone();
+        let host = service.host.clone();
+        let reader = Arc::new(Source::default());
+
+        let mut issue = event("42:issue:8", "8");
+        issue.addressed = false;
+        issue.text = "add an AGENTS.MD".into();
+        io.queue.ingest(issue).await?;
+        let mut mention = event("42:comment:99", "8");
+        mention.text = "@helper ".into();
+        io.queue.ingest(mention.clone()).await?;
+        io.queue.ingest(mention).await?;
+        let captured = Arc::new(Capture::default());
+        let stop = CancellationToken::new();
+        let mut adapters = hooks(captured.clone())?;
+        adapters.readers.push(reader.clone());
+        let job = tokio::spawn(service.serve(adapters, None, stop.clone()));
+        for expected in ["ListFiles", "SearchFiles", "Write", "RunTests"] {
+            let permit = tokio::time::timeout(Duration::from_secs(6), async {
+                loop {
+                    if let Some((_, (details, tx))) = io.pending.lock().await.drain().next() {
+                        break (details, tx);
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            })
+            .await?;
+            assert_eq!(permit.0["action"], expected);
+            if expected == "Write" {
+                assert_eq!(permit.0["details"]["arguments"]["file_path"], "AGENTS.MD");
+            }
+            if expected == "RunTests" {
+                assert_eq!(permit.0["details"]["arguments"]["command"], "node --test");
+            }
+            permit.1.send(expected != "RunTests").unwrap();
+        }
+        until(|| !captured.replies().is_empty()).await;
+        let state = host.snapshot()?;
+        assert_eq!(state.tickets.len(), 1);
+        let (_, tree) = host.verified_worktree(&state.tickets[0].assignment).await?;
+        assert_eq!(
+            std::fs::read_to_string(tree.join("AGENTS.MD"))?,
+            "# Project instructions"
+        );
+        assert!(!cfg.repositories["demo"].join("AGENTS.MD").exists());
+        assert_eq!(
+            reader.0.load(Ordering::SeqCst),
+            2,
+            "one snapshot and one explicit page"
+        );
+        stop.cancel();
+        job.await??;
+        Ok(())
+    })
 }
