@@ -297,8 +297,15 @@ impl InstanceHost {
                 token.cancel();
             }
         }
+        let mut observer = self
+            .0
+            .io
+            .observe_turn(&launch.session, &launch.turn, &c.effect);
         admitted.cancel();
         while let Some(event) = handle.next_event().await {
+            if let Some(observer) = &mut observer {
+                observer.event(&event);
+            }
             let requests = match event {
                 TurnEvent::PermissionRequested(req) => vec![req],
                 TurnEvent::Lagged { .. } => handle.pending_permissions().await,

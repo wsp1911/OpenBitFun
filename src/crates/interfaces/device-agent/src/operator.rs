@@ -8,6 +8,7 @@ use tokio::sync::{oneshot, Mutex};
 
 pub(crate) struct LocalIo {
     pub queue: Queue,
+    pub transcripts: transcript::Streams,
     pub interactive: bool,
     pub console_enabled: bool,
     pub pending: Mutex<HashMap<String, (serde_json::Value, oneshot::Sender<bool>)>>,
@@ -15,6 +16,14 @@ pub(crate) struct LocalIo {
 
 #[async_trait]
 impl InstanceIo for LocalIo {
+    fn observe_turn(
+        &self,
+        session: &str,
+        turn: &str,
+        effect: &engine::Effect,
+    ) -> Option<Box<dyn openbitfun_core::project_agent::TurnObserver>> {
+        self.transcripts.begin(session, turn, effect)
+    }
     async fn approve_file(&self, run: &Run, req: &PermissionRequest) -> bool {
         if !self.interactive {
             return false;
@@ -23,7 +32,7 @@ impl InstanceIo for LocalIo {
         {
             let mut pending = self.pending.lock().await;
             pending.retain(|_, (_, sender)| !sender.is_closed());
-            let details = serde_json::json!({"permission":req.request_id,"ticket":run.assignment.ticket,
+            let details = serde_json::json!({"permission":req.request_id,"ticket":run.assignment.ticket,"session":run.session,
             "action":req.action,"resources":req.resources,"details":req.display_metadata});
             if self.console_enabled {
                 eprintln!("{details}");
