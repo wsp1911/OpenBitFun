@@ -78,6 +78,17 @@ fn input(context: &Value) -> Option<String> {
         ));
     }
     let mut lines = vec![];
+    for source in context["sources"].as_array().into_iter().flatten() {
+        let thread = &source["thread"];
+        for part in [&thread["url"], &thread["title"], &thread["topic"]["text"]] {
+            if let Some(text) = part
+                .as_str()
+                .filter(|s| !s.is_empty() && !lines.contains(s))
+            {
+                lines.push(text);
+            }
+        }
+    }
     if let Some(goal) = context
         .pointer("/mandate/goal/objective")
         .and_then(Value::as_str)

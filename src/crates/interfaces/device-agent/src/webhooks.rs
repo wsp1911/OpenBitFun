@@ -24,7 +24,23 @@ impl<T: Sender + Send + Sync> Transport for T {
     }
 }
 
+#[async_trait]
+impl store::SourceReader for feishu::FeishuSender {
+    fn connection(&self) -> &str {
+        "feishu"
+    }
+    async fn read(
+        &self,
+        event: &threadport::Event,
+        page: Option<u32>,
+    ) -> Result<threadport::ThreadPage> {
+        use threadport::ThreadReader;
+        Ok(self.read_thread(event, page).await?)
+    }
+}
+
 pub(crate) struct Hooks {
+    pub readers: Vec<Arc<dyn store::SourceReader>>,
     pub identities: Vec<(String, String)>,
     pub github: Option<Arc<github::Github>>,
     pub feishu: Option<Arc<feishu::Feishu>>,
@@ -38,6 +54,7 @@ fn credential(key: &str) -> Result<String> {
 impl Hooks {
     pub(crate) fn configured(rules: &[Binding]) -> Result<Self> {
         let mut hooks = Self {
+            readers: Vec::new(),
             identities: Vec::new(),
             github: None,
             feishu: None,
@@ -83,11 +100,14 @@ impl Hooks {
                 credential("FEISHU_ENCRYPT_KEY")?,
                 credential("FEISHU_VERIFICATION_TOKEN")?,
             )?;
-            if outbound("feishu") {
-                hooks.senders.push((
-                    "feishu",
-                    Arc::new(source.sender(credential("FEISHU_APP_SECRET")?)?),
-                ));
+            if outbound("feishu")
+                || env::var("FEISHU_APP_SECRET").is_ok_and(|s| !s.trim().is_empty())
+            {
+                let client = Arc::new(source.sender(credential("FEISHU_APP_SECRET")?)?);
+                hooks.readers.push(client.clone());
+                if outbound("feishu") {
+                    hooks.senders.push(("feishu", client));
+                }
             }
             hooks.feishu = Some(Arc::new(source));
         }

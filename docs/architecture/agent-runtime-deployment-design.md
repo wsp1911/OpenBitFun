@@ -623,9 +623,11 @@ Core 负责连接 Git、存储和原生会话。每个实例使用独立的私�
 2. 实现 `InstanceIo`，单独运行 `serve`。用克隆的句柄执行 `submit` 和 `snapshot`。
    宿主认证来源并提交 `Receive`，在来源确认接收后提交 `Confirm`。只有可信宿主能构造操作员命令。
    `InstanceIo::reply` 接收原交付 ID，以实例与动作 ID 去重，遇到 `Inspect` 只能核对既有投递。
-3. 主会话只向模型提供四个项目工具。Worker 只获得本轮范围内的三个派工工具、Read 和按写权限选择的 Write。
+3. 主会话使用四个项目工具，Worker 使用三个派工工具和工作树文件工具。设备宿主在注册来源读取器后，向两个角色提供只读的 `SourceRead`。
+   `ProjectContext` 和 `AssignmentContext` 根据引擎当前任务读取来源。主会话使用当前批次或复核的交付 ID，Worker 使用原始委托及本轮补充的交付 ID。自动加载首尾两份，其他交付可以按 ID 查询。
+   Threadport 只返回目标匹配、已完成且未撤销的事件。宿主按交付保存首次来源快照，在网络请求前后核验授权，读取期间释放引擎和队列锁。来源内容不改变触发条件、派工权限或回复地址。
    宿主只放行当前角色已注册的内部协议调用，实际执行时再检查原生 Session、Turn 和引擎身份。
-   每次文件访问都通过原生权限邮箱，交由 `approve_file` 逐次决定，默认拒绝。没有 Shell、自动 MCP、Git 推送或自动发布权限。
+   目录、文本搜索和文件访问通过原生权限邮箱交由 `approve_file` 逐次决定。写入范围内的固定测试命令使用独立的 `approve_tests`，两者默认拒绝。测试由 `ProcessTreeChild` 管理，测试代码拥有宿主用户权限。执行前重新校验工作树和任务，超时或取消时清理进程树。没有通用 Shell、自动 MCP、Git 推送或自动发布工具。
 4. `WorktreeService` 按派工申请带 claim 的托管 worktree，基线来自创建时的 HEAD，关闭复制本地改动。
    复用时检查原始回执、claim、仓库、路径和基线。停止任务不会自动删除工作成果。宿主可通过 `attempts` 定位交付，确认完成交接后再通过 worktree owner 释放相应 claim。
 5. 关闭时取消 `serve` 的 shutdown token 并等待已启动任务结束。需要中断具体 Worker 时先提交 `Stop`，等待 `Stopped`。

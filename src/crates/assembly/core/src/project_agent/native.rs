@@ -9,6 +9,8 @@ use openbitfun_services_core::workspace_writer::WorkspaceWriter;
 use serde_json::Value;
 use std::{collections::BTreeMap, sync::OnceLock};
 
+mod source;
+mod workspace_tools;
 struct Provider {
     model: Arc<dyn ModelProvider>,
     worker: bool,
@@ -49,7 +51,12 @@ impl ModelProvider for Provider {
                 tool.parameters["type"] = "object".into();
             } else {
                 ensure!(
-                    self.worker && matches!(tool.name.as_str(), "Read" | "Write"),
+                    tool.name == "SourceRead"
+                        || self.worker
+                            && matches!(
+                                tool.name.as_str(),
+                                "Read" | "Write" | "ListFiles" | "SearchFiles" | "RunTests"
+                            ),
                     "unexpected native tool"
                 );
             }
@@ -118,6 +125,9 @@ impl Identity {
         }
         let name = req.source.identity.as_str();
         let worker = matches!(self.authority, Authority::Worker(_));
+        if name == "SourceRead" && req.action == name && self.host.0.io.has_source_reader() {
+            return true;
+        }
         if specs(worker)
             .iter()
             .any(|s| s.name == name && req.action == name)
@@ -131,17 +141,31 @@ impl Identity {
         };
         if !matches!(
             (name, req.action.as_str()),
-            ("Read", "read") | ("Write", "Write")
+            ("Read", "read")
+                | ("Write", "Write")
+                | ("ListFiles", "ListFiles")
+                | ("SearchFiles", "SearchFiles")
+                | ("RunTests", "RunTests")
         ) {
             return false;
         }
         let allowed = || {
             self.host.engine().is_ok_and(|e| {
-                e.worker_context(run)
-                    .is_ok_and(|ctx| name == "Read" || ctx.mandate.goal.scope == Scope::Write)
+                e.worker_context(run).is_ok_and(|ctx| {
+                    matches!(name, "Read" | "ListFiles" | "SearchFiles")
+                        || ctx.mandate.goal.scope == Scope::Write
+                })
             })
         };
-        allowed() && self.host.0.io.approve_file(run, req).await && allowed()
+        if !allowed() {
+            return false;
+        }
+        let approved = if name == "RunTests" {
+            self.host.0.io.approve_tests(run, req).await
+        } else {
+            self.host.0.io.approve_file(run, req).await
+        };
+        approved && allowed()
     }
 }
 
@@ -170,11 +194,10 @@ impl InstanceHost {
             worker,
             admitted,
         })
-        .instructions(if worker {
-            roles::WORKER_PROMPT
-        } else {
-            roles::MAIN_PROMPT
-        });
+        .instructions(source::instructions(worker, self.0.io.has_source_reader()));
+        if self.0.io.has_source_reader() {
+            builder = builder.tool(id.reader()?)?;
+        }
         for spec in specs(worker) {
             let name = spec.name;
             let role = id.clone();
@@ -183,9 +206,19 @@ impl InstanceHost {
                 spec.description,
                 move |args: BTreeMap<String, Value>, ctx| {
                     let role = role.clone();
-                    async move { role.call(name, serde_json::to_value(args)?, ctx) }
+                    async move {
+                        let result = role.call(name, serde_json::to_value(args)?, ctx)?;
+                        if matches!(name, "ProjectContext" | "AssignmentContext") {
+                            role.with_sources(result).await
+                        } else {
+                            Ok(result)
+                        }
+                    }
                 },
             )?)?;
+        }
+        if worker {
+            builder = workspace_tools::register(builder, id, workspace, write)?;
         }
         if write {
             let identity = id.clone();

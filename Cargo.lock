@@ -10795,7 +10795,7 @@ dependencies = [
 [[package]]
 name = "threadport"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/threadport?rev=a5dffae75f89b2fb342d668a5cca0ef30f181ae4#a5dffae75f89b2fb342d668a5cca0ef30f181ae4"
+source = "git+https://github.com/wsp1911/threadport?rev=fb232cf20df54dad94dd9a7b33ecc0cf5a61962e#fb232cf20df54dad94dd9a7b33ecc0cf5a61962e"
 dependencies = [
  "serde",
  "thiserror 2.0.19",
@@ -10804,7 +10804,7 @@ dependencies = [
 [[package]]
 name = "threadport-sqlite"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/threadport?rev=a5dffae75f89b2fb342d668a5cca0ef30f181ae4#a5dffae75f89b2fb342d668a5cca0ef30f181ae4"
+source = "git+https://github.com/wsp1911/threadport?rev=fb232cf20df54dad94dd9a7b33ecc0cf5a61962e#fb232cf20df54dad94dd9a7b33ecc0cf5a61962e"
 dependencies = [
  "rusqlite",
  "serde",
@@ -10817,7 +10817,7 @@ dependencies = [
 [[package]]
 name = "threadport-webhooks"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/threadport?rev=a5dffae75f89b2fb342d668a5cca0ef30f181ae4#a5dffae75f89b2fb342d668a5cca0ef30f181ae4"
+source = "git+https://github.com/wsp1911/threadport?rev=fb232cf20df54dad94dd9a7b33ecc0cf5a61962e#fb232cf20df54dad94dd9a7b33ecc0cf5a61962e"
 dependencies = [
  "aes",
  "base64 0.22.1",

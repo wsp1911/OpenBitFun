@@ -421,6 +421,7 @@ export function ManagedComposer() {
     <If when={managedError()}>{msg => <InlineBanner tone="danger" message={msg()} />}</If>
     <Each of={managedPage()?.permissions ?? []} key={p => p.permission}>
       {p => <View style={card()}>
+        <If when={p().action === "RunTests"}><InlineBanner tone="danger" message={tr("deviceAgent.runTestsWarning")} /></If>
         <Scroll style={{ maxHeight: 160, minHeight: 0 }} scrollbar={true}>
           <Text style={secondary()}>{p().action} · {JSON.stringify(p().resources)}</Text>
           <Text style={textStyle("mono", { color: palette().text })}>{JSON.stringify(p().details)}</Text>
@@ -622,6 +623,7 @@ export function DeviceAgentSheet() {
       <Each of={live()?.permissions ?? []} key={p => p.permission}>
         {p => <View style={card()}>
           <Text style={secondary()}>#{p().ticket} · {p().action}</Text>
+          <If when={p().action === "RunTests"}><InlineBanner tone="danger" message={tr("deviceAgent.runTestsWarning")} /></If>
           <Text style={textStyle("mono", { color: palette().text })}>{JSON.stringify([p().resources, p().details], null, 2)}</Text>
           <View style={row}>
             <Button label={tr("deviceAgent.allow")} disabled={busy()} onPress={() => void perform({ action: "permit", id: p().permission, approve: true })} />

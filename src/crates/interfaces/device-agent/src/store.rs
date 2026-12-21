@@ -716,3 +716,81 @@ impl Bridge {
         }))
     }
 }
+
+#[async_trait]
+pub(crate) trait SourceReader: Send + Sync {
+    fn connection(&self) -> &str;
+    async fn read(&self, event: &Event, page: Option<u32>) -> Result<threadport::ThreadPage>;
+}
+
+impl Bridge {
+    fn active_event(&self, id: &str) -> Result<Option<Event>> {
+        let admitted: bool = self.journal.query_row(
+            "SELECT EXISTS(SELECT 1 FROM agent_inputs WHERE delivery=? AND revoked=0)",
+            [id],
+            |r| r.get(0),
+        )?;
+        if !admitted {
+            return Ok(None);
+        }
+        Ok(self.queue.delivered_event(&self.target, id)?)
+    }
+}
+
+impl Queue {
+    /// First successful contextual read is stable across dispatch, follow-ups
+    /// and restarts. Explicit page reads leave the original evidence intact.
+    pub(crate) async fn source_page(
+        &self,
+        delivery: &str,
+        readers: &[Arc<dyn SourceReader>],
+        page: Option<u32>,
+        refresh: bool,
+    ) -> Result<Option<serde_json::Value>> {
+        let id = delivery.to_owned();
+        let (event, cached) = self
+            .run(move |b| {
+                let event = b.active_event(&id)?;
+                let snapshot: Option<String> = if refresh || page.is_some() || event.is_none() {
+                    None
+                } else {
+                    b.journal
+                        .query_row(
+                            "SELECT body FROM source_snapshots WHERE delivery=?",
+                            [&id],
+                            |r| r.get(0),
+                        )
+                        .optional()?
+                };
+                Ok((event, snapshot))
+            })
+            .await?;
+        let Some(event) = event else { return Ok(None) };
+        let Some(reader) = readers
+            .iter()
+            .find(|reader| reader.connection() == event.connection)
+        else {
+            return Ok(None);
+        };
+        if let Some(body) = cached {
+            return Ok(Some(serde_json::from_str(&body)?));
+        }
+        // Do not hold the handoff/engine locks across provider IO.
+        let data = reader.read(&event, page).await?;
+        let id = delivery.to_owned();
+        self.run(move |b| {
+            ensure!(
+                b.active_event(&id)?.as_ref() == Some(&event),
+                "source binding revoked"
+            );
+            if page.is_none() {
+                b.journal.execute(
+                    "INSERT OR IGNORE INTO source_snapshots(delivery,body) VALUES(?,?)",
+                    params![id, serde_json::to_string(&data)?],
+                )?;
+            }
+            Ok(Some(serde_json::to_value(data)?))
+        })
+        .await
+    }
+}

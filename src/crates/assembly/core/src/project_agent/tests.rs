@@ -64,7 +64,9 @@ impl ModelProvider for Script {
         let names = tools.iter().map(|t| t.name.as_str()).collect::<Vec<_>>();
         let worker = names.contains(&"AssignmentReport");
         if worker {
-            assert_eq!(names.len(), if self.read_only { 4 } else { 5 });
+            assert_eq!(names.len(), if self.read_only { 6 } else { 8 });
+            assert!(names.contains(&"ListFiles") && names.contains(&"SearchFiles"));
+            assert_eq!(names.contains(&"RunTests"), !self.read_only);
             assert!(
                 !names.contains(&"ProjectDecide")
                     && names.contains(&"Write") != self.read_only

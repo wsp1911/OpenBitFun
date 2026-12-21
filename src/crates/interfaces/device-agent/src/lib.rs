@@ -165,6 +165,7 @@ impl Service {
         queue.run(move |b| b.bind_sources(&sources)).await?;
         let io = Arc::new(operator::LocalIo {
             queue: queue.clone(),
+            readers: Default::default(),
             transcripts: transcript::Streams::new(state.clone()),
             interactive: managed || console_path.is_some(),
             console_enabled: console_path.is_some(),
@@ -195,10 +196,14 @@ impl Service {
 
     async fn serve(
         self,
-        hooks: Hooks,
+        mut hooks: Hooks,
         listener: Option<tokio::net::TcpListener>,
         stop: CancellationToken,
     ) -> Result<()> {
+        self.io
+            .readers
+            .set(std::mem::take(&mut hooks.readers))
+            .map_err(|_| anyhow!("source readers already installed"))?;
         let mut jobs = JoinSet::new();
         let queue = self.io.queue.clone();
         if let Some(gh) = self.github.filter(|gh| gh.polling) {
