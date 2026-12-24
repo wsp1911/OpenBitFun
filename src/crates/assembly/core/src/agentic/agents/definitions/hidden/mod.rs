@@ -7,5 +7,8 @@ pub use deep_review::DeepReviewAgent;
 mod whiteboard;
 pub use whiteboard::PersonalWhiteboardAgent;
 
+#[cfg(feature = "superagent")]
+pub(crate) mod superagent;
+
 mod openbitfun;
 pub use openbitfun::OpenBitFunAgent;

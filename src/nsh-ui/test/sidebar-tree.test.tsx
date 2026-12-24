@@ -1016,10 +1016,10 @@ test("device SuperAgent controls stay on the selected CLI peer", async () => {
   const invoke = backend.handlers["openbitfun.invoke"]!;
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string; request?: { action: string } };
-    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.action !== "device_superagent_control") return invoke(data);
     if (frame.request?.action === "watch") return { ok: false, error: "peer disconnected" };
     const settings = { version: 1, enabled: true, paused: false, model: "primary", worker_model: "",
-      workers: 1, repository: "", project_actors: "", port: 8787, allow_write: false, bindings: [] };
+      workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] };
     const ticket = { assignment: { ticket: 12 }, phase: "Running", objective: "Inspect logs", revision: 1, pending: 0 };
     return { ok: true, value: {
       instance: "default", instances: ["default"], settings, cursor: "revision", capabilities: { version: 1 },
@@ -1031,14 +1031,14 @@ test("device SuperAgent controls stay on the selected CLI peer", async () => {
   const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
   await showDevices(app);
   await deviceMenu(app, "dev-b");
-  await app.press("device-agent-dev-b");
+  await app.press("device-superagent-dev-b");
   await app.waitFor("agent-message");
   await app.type("agent-message", "Inspect logs");
   await app.press("agent-send");
   await app.press("agent-tab-tasks");
   await app.waitFor("agent-stop-12");
   await app.press("agent-stop-12");
-  const commands = host.fleetCalls.filter(c => c.command === "device_agent_control");
+  const commands = host.fleetCalls.filter(c => c.command === "device_superagent_control");
   // Discovery is read-only on each visible device. All instance operations stay on dev-b.
   expect(commands.every(c => (c.args.request as { action: string }).action === "session_catalog" || c.target === "dev-b")).toBe(true);
   const requests = commands.map(c => c.args.request as Record<string, unknown>);
@@ -1052,15 +1052,15 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   const invoke = backend.handlers["openbitfun.invoke"]!;
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string };
-    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.action !== "device_superagent_control") return invoke(data);
     if ((data as { request: { action: string } }).request.action === "check_github") {
       return { ok: true, value: { account: { login: "bot" }, repositories: { repo: { full_name: "owner/repo", push: true } } } };
     }
     return { ok: true, value: {
-      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1 },
+      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true },
       settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
         github: { source: "agent", mode: "poll", seconds: 60, login: "" },
-        workers: 1, repository: "", project_actors: "", port: 8787, allow_write: false, bindings: [] },
+        workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
       templates: [{ connection: "github", path: [], actors: [], enabled: true, reply: true,
         require_addressed: false, target: "superagent:default" }],
     } };
@@ -1069,9 +1069,19 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: host.handlers } });
   await showDevices(app);
   await app.press("sidebar-device-actions-dev-b");
-  await app.press("device-agent-dev-b");
+  await app.press("device-superagent-dev-b");
   await app.waitFor("agent-add-github");
+  expect(app.shows("agent-dispatch")).toBe(false);
+  expect(app.shows("agent-project")).toBe(false);
+  await app.type("agent-work-root", "/srv/tasks");
   await app.press("agent-add-github");
+  await app.press("agent-rule-dispatch");
+  await app.press("agent-rule-mention");
+  expect(app.shows("agent-rule-reply")).toBe(false);
+  await app.press("agent-rule-advanced");
+  await app.press("agent-rule-reply");
+  await app.press("agent-rule-advanced");
+  await app.waitFor("text:Replies are off for this binding");
   await app.type("agent-rule-path", "https://github.com/owner/repo");
   await app.type("agent-rule-scope", "7");
   await app.type("agent-rule-members", "alice,bob");
@@ -1079,50 +1089,206 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   await app.press("agent-check");
   await app.waitFor("text:owner/repo · Can push");
   await app.press("agent-save");
-  const call = host.fleetCalls.find(c => c.command === "device_agent_control" && (c.args.request as { action: string }).action === "save");
+  const call = host.fleetCalls.find(c => c.command === "device_superagent_control" && (c.args.request as { action: string }).action === "save");
   expect(call?.target).toBe("dev-b");
-  const request = call?.args.request as { settings: { bindings: unknown[] } };
+  const request = call?.args.request as { settings: { bindings: { id: string }[] } };
+  for (const field of ["allow_dispatch", "repository", "project_actors"]) {
+    expect(field in request.settings).toBe(false);
+  }
+  expect(request.settings).toMatchObject({ work_root: "/srv/tasks", dispatch_bindings: [request.settings.bindings[0]!.id] });
   expect(request.settings).toMatchObject({ github: { source: "agent", mode: "poll", seconds: 60, login: "bot" } });
-  expect(request.settings.bindings[0]).toMatchObject({ connection: "github", path: ["https://github.com/owner/repo", "7"], actors: ["alice", "bob"], target: "superagent:default", reply: true });
+  expect(request.settings.bindings[0]).toMatchObject({ connection: "github", path: ["https://github.com/owner/repo", "7"], actors: ["alice", "bob"], target: "superagent:default", require_addressed: true, reply: false });
   expect(host.pageHostCalls).toEqual([]);
 });
 
-test("a managed session under an open workspace uses the chat transcript and owner input", async () => {
+test("Feishu long connection selects a peer's group and searched members without a webhook", async () => {
   const backend = createBackend();
   const invoke = backend.handlers["openbitfun.invoke"]!;
-  const row = { instance: "default", sessionId: "managed-main", title: "SuperAgent · default",
-    workspace: "/srv/infra", workspaceId: "workspace-2", online: true, canSend: true, current: true, running: true };
   backend.handlers["openbitfun.invoke"] = data => {
-    const frame = data as { action: string; request: {action: string; cursor?: string} };
-    if (frame.action !== "device_agent_control") return invoke(data);
-    const req = frame.request;
-    if (req.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
-    if (req.action === "session_page") return { ok: true, value: req.cursor ? null : {
-      cursor: "v1", row, earlier: false, permissions: [{ permission: "read-1", action: "Read", details: {}, resources: [] }],
-      turns: [{ turnId: "turn-main", turnIndex: 0, kind: "user_dialog", status: "done", settled: true,
-        user: { id: "user", text: "Inspect deployment", timestampMs: 1 }, startTimeMs: 1, assistantTimestampMs: 2,
-        items: [{ kind: "text", id: "answer", roundIndex: 0, text: "Assigned to the worker." }] }],
+    const frame = data as { action: string; request: { action: string; chat?: string; query?: string } };
+    if (frame.action !== "device_superagent_control") return invoke(data);
+    if (frame.request.action === "feishu_directory") {
+      const req = frame.request;
+      const items = !req.chat ? [{ id: "oc_a", name: "Team" }]
+        : req.query ? [{ id: "ou_b", name: "Bob" }] : [{ id: "ou_a", name: "Alice" }];
+      return { ok: true, value: { bot: { name: "Helper", open_id: "ou_bot" }, items, more: false } };
+    }
+    return { ok: true, value: {
+      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, feishu_socket: true, github_identity: true },
+      settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
+        github: { source: "agent", mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
+        workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
+      templates: [{ connection: "feishu", path: [], actors: [], enabled: true, reply: true,
+        require_addressed: false, target: "superagent:default" }],
     } };
-    return { ok: true, value: { accepted: true } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await app.press("sidebar-device-actions-dev-b");
+  await app.press("device-superagent-dev-b");
+  await app.waitFor("agent-add-feishu");
+  await app.press("agent-add-feishu");
+  await app.press("agent-github-identity");
+  await app.waitFor("agent-login");
+  await app.type("agent-login", "gitbot");
+
+  expect(app.shows("agent-rule-path")).toBe(false);
+  expect(app.shows("agent-rule-members")).toBe(false);
+  const permission = "text:To receive group messages without a mention, request the sensitive Feishu permission to read all group messages (im:message.group_msg) and publish the app.";
+  await app.waitFor(permission);
+  await app.press("agent-rule-mention");
+  expect(app.shows(permission)).toBe(false);
+  await app.press("agent-rule-mention");
+  await app.waitFor(permission);
+  await app.type("fs-app", "cli_test");
+  await app.type("fs-secret", "test-only");
+  await app.press("fs-check");
+  await app.waitFor("fs-select-oc_a");
+  await app.press("fs-select-oc_a");
+  await app.waitFor("fs-select-ou_a");
+  await app.press("fs-select-ou_a");
+  await app.type("fs-query", "Bob");
+  await app.press("fs-search");
+  await app.waitFor("fs-select-ou_b");
+  await app.press("fs-select-ou_b");
+  await app.press("fs-remove-ou_a");
+  await app.press("agent-rule-dispatch");
+  await app.press("agent-save");
+  const calls = host.fleetCalls.filter(c => c.command === "device_superagent_control" && c.target === "dev-b")
+    .map(c => c.args.request as { action: string; settings: { bindings: RuleFixture[]; dispatch_bindings: string[] } });
+  type RuleFixture = { actors: string[]; id: string };
+  expect(calls.find(c => c.action === "feishu_directory")).toMatchObject({ app_id: "cli_test", secret: "test-only" });
+  const save = calls.find(c => c.action === "save")!;
+  expect(save).toMatchObject({ settings: { github: { identity: true, login: "gitbot" } } });
+  expect(save.settings.bindings.length).toBe(1);
+  expect(save).toMatchObject({ feishu_secret: "test-only", settings: { feishu: { mode: "socket", app_id: "cli_test" } } });
+  expect(save.settings.dispatch_bindings).toEqual([save.settings.bindings[0]!.id]);
+  expect(JSON.stringify(save.settings).includes("test-only")).toBe(false);
+  expect(save.settings.bindings[0]).toMatchObject({ connection: "feishu", path: ["oc_a"], actors: ["ou_b"], reply: true });
+  expect(host.pageHostCalls).toEqual([]);
+});
+
+test("a product main session keeps its role in the standard composer on its device", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  const row = { instance: "default", sessionId: "product-main", title: "SuperAgent · default",
+    workspace: "/srv/infra", workspaceId: "workspace-2", online: true, canSend: true, current: true,
+    product: true, directAgent: "SuperAgentMain", running: false, canAnswer: false, revision: 0 };
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request: {action: string} };
+    if (frame.action !== "device_superagent_control") return invoke(data);
+    return { ok: true, value: frame.request.action === "session_catalog" ? { version: 1, rows: [row] } : {} };
   };
   const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
   const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
   await showDevices(app);
-  await app.waitFor("id:sidebar-session-managed-main");
-  await app.press("id:sidebar-session-managed-main");
-  await app.waitFor("managed-input");
-  await app.waitFor("text:Assigned to the worker.");
-  await app.press("managed-approve");
-  await app.type("managed-input", "How is it going?");
-  await app.press("managed-send");
-  const calls = host.fleetCalls.filter(c => c.command === "device_agent_control" && c.target === "dev-b")
-    .map(c => c.args.request as Record<string, unknown>);
-  expect(calls.find(c => c.action === "permit")).toMatchObject({ id: "read-1", approve: true });
-  expect(calls.find(c => c.action === "session_input")).toMatchObject({ instance: "default", session: "managed-main", text: "How is it going?" });
-  expect(host.fleetCalls.some(c => c.command === "submit_user_message" || c.command === "create_session")).toBe(false);
-  await app.press("id:sidebar-session-session-5");
-  expect(app.texts().includes("Assigned to the worker.")).toBe(false);
+  await app.waitFor("id:sidebar-session-product-main");
+  await app.press("id:sidebar-session-product-main");
+  await app.waitFor("composer");
+  await app.waitFor("managed-control");
+  expect(app.shows("managed-input")).toBe(false);
+  await app.type("composer", "What is running?");
+  await app.submit("composer");
+  await app.waitUntil(() => host.fleetCalls.some(c => c.command === "submit_user_message"));
+  expect(host.fleetCalls.find(c => c.target === "dev-b" && c.command === "submit_user_message")?.args.request).toMatchObject({
+    sessionId: "product-main", text: "What is running?", agentType: "SuperAgentMain",
+  });
+  expect(host.fleetCalls.some(c => c.command === "device_superagent_control" &&
+    (c.args.request as {action: string}).action !== "session_catalog")).toBe(false);
 });
+
+test("a product worker uses the standard composer without answering a pending ticket", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  const row = { instance: "default", sessionId: "product-worker", title: "Worker #1",
+    workspace: "/srv/infra", workspaceId: "workspace-2", online: true, canSend: true, current: true,
+    product: true, directAgent: "SuperAgentWorker", running: true, ticket: 1, canAnswer: true, revision: 9 };
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request: {action: string} };
+    if (frame.action !== "device_superagent_control") return invoke(data);
+    if (frame.request.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
+    if (frame.request.action === "watch") return { ok: false, error: "peer disconnected" };
+    return { ok: true, value: { instance: "default", cursor: "v1", instances: [], settings: { enabled: true }, templates: [],
+      capabilities: { version: 1, managed_sessions: true },
+      live: { session: "main", workspace: "/main", messages: [], permissions: [], tickets: [
+        { ticket: { assignment: { ticket: 1 }, revision: 9, phase: "AwaitingAnswer", pending: 0, objective: "Choose a target" },
+          attempts: [], can_send: true, can_answer: true },
+      ] },
+    } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await app.waitFor("id:sidebar-session-product-worker");
+  await app.press("id:sidebar-session-product-worker");
+  await app.waitFor("composer");
+  await app.waitFor("managed-answer");
+  expect(app.shows("managed-input")).toBe(false);
+  await app.type("composer", "Why did you use this approach?");
+  await app.submit("composer");
+  await app.waitUntil(() => host.fleetCalls.some(c => c.command === "submit_user_message"));
+  for (const command of ["get_session_transcript_view", "get_session_interaction_mailbox"]) {
+    await app.waitUntil(() => host.fleetCalls.some(c => c.target === "dev-b" &&
+      c.command === command && JSON.stringify(c.args).includes("product-worker")));
+  }
+  const calls = host.fleetCalls.filter(c => c.target === "dev-b");
+  const control = calls.filter(c => c.command === "device_superagent_control").map(c => c.args.request as Record<string, unknown>);
+  expect(control.find(c => c.action === "session_page")).toBeUndefined();
+  expect(control.find(c => c.action === "session_input" || c.action === "answer")).toBeUndefined();
+  expect(calls.find(c => c.command === "submit_user_message")?.args.request).toMatchObject({
+    sessionId: "product-worker", text: "Why did you use this approach?", agentType: "SuperAgentWorker", sendDuringTurn: "queue",
+  });
+  await app.press("managed-answer");
+  await app.waitFor("agent-ticket-input-1");
+  await app.type("agent-ticket-input-1", "Use the staging target");
+  await app.press("agent-ticket-submit-1");
+  await app.waitUntil(() => host.fleetCalls.some(c => c.command === "device_superagent_control" &&
+    (c.args.request as {action: string}).action === "answer"));
+  expect(host.fleetCalls.find(c => c.target === "dev-b" && c.command === "device_superagent_control" &&
+    (c.args.request as {action: string}).action === "answer")?.args.request).toMatchObject({
+    instance: "default", ticket: 1, revision: 9, text: "Use the staging target",
+  });
+});
+
+for (const directAgent of ["SuperAgentMain", undefined]) {
+  test(`a managed session uses the IPC owner's ${directAgent ? "direct chat" : "legacy input"} and mailbox`, async () => {
+    const backend = createBackend();
+    const invoke = backend.handlers["openbitfun.invoke"]!;
+    const row = { instance: "default", sessionId: "managed-main", title: "SuperAgent · default", product: true, proxy: true, directAgent,
+      workspace: "/srv/infra", workspaceId: "workspace-2", online: true, canSend: true, current: true, running: true };
+    backend.handlers["openbitfun.invoke"] = data => {
+      const frame = data as { action: string; request: {action: string; cursor?: string} };
+      if (frame.action !== "device_superagent_control") return invoke(data);
+      const req = frame.request;
+      if (req.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
+      if (req.action === "session_page") return { ok: true, value: req.cursor ? null : {
+        cursor: "v1", row, earlier: false, permissions: [{ permission: "read-1", action: "Read", details: {}, resources: [] }],
+        turns: [{ turnId: "turn-main", turnIndex: 0, kind: "user_dialog", status: "done", settled: true,
+          user: { id: "user", text: "Inspect deployment", timestampMs: 1 }, startTimeMs: 1, assistantTimestampMs: 2,
+          items: [{ kind: "text", id: "answer", roundIndex: 0, text: "Assigned to the worker." }] }],
+      } };
+      return { ok: true, value: { accepted: true } };
+    };
+    const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+    const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
+    await showDevices(app);
+    await app.waitFor("id:sidebar-session-managed-main");
+    await app.press("id:sidebar-session-managed-main");
+    await app.waitFor("managed-input");
+    await app.waitFor("text:Assigned to the worker.");
+    await app.press("managed-approve");
+    await app.type("managed-input", "How is it going?");
+    await app.press("managed-send");
+    const calls = host.fleetCalls.filter(c => c.command === "device_superagent_control" && c.target === "dev-b")
+      .map(c => c.args.request as Record<string, unknown>);
+    expect(calls.find(c => c.action === "permit")).toMatchObject({ id: "read-1", approve: true });
+    expect(calls.find(c => c.action === (directAgent ? "session_chat" : "session_input"))).toMatchObject({ instance: "default", session: "managed-main", text: "How is it going?" });
+    expect(host.fleetCalls.some(c => c.command === "submit_user_message" || c.command === "create_session")).toBe(false);
+    await app.press("id:sidebar-session-session-5");
+    expect(app.texts().includes("Assigned to the worker.")).toBe(false);
+  });
+}
 
 test("opening a worker from the device panel selects its own workspace and follows live tool activity", async () => {
   const backend = createBackend();
@@ -1131,7 +1297,7 @@ test("opening a worker from the device panel selects its own workspace and follo
     workspace: "/srv/infra", workspaceId: "workspace-2", ticket: 12, online: true, canSend: true, current: true, running: true };
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string; request: { action: string; cursor?: string } };
-    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.action !== "device_superagent_control") return invoke(data);
     if (frame.request.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
     if (frame.request.action === "watch") return { ok: false, error: "peer disconnected" };
     if (frame.request.action === "session_page") {
@@ -1161,13 +1327,13 @@ test("opening a worker from the device panel selects its own workspace and follo
   const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
   await showDevices(app);
   await deviceMenu(app, "dev-b");
-  await app.press("device-agent-dev-b");
+  await app.press("device-superagent-dev-b");
   await app.waitFor("agent-worker-worker-id");
   await app.press("agent-worker-worker-id");
   await app.waitFor("text:Reading build script.");
   await app.waitFor("text:Building project.");
   await app.waitFor("text:Worker finished.");
-  expect(host.fleetCalls.find(c => c.command === "device_agent_control" && (c.args.request as {action: string}).action === "session_page")?.target).toBe("dev-b");
+  expect(host.fleetCalls.find(c => c.command === "device_superagent_control" && (c.args.request as {action: string}).action === "session_page")?.target).toBe("dev-b");
 });
 
 test("following new sessions opens a new worker workspace on its owning device only", async () => {
@@ -1180,7 +1346,7 @@ test("following new sessions opens a new worker workspace on its owning device o
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string; request: { action: string; session?: string } };
     if (frame.action === "open_workspace") return { ok: true, value: { id: "tree-id", name: "tree", rootPath: "/worktree", workspaceKind: "local" } };
-    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.action !== "device_superagent_control") return invoke(data);
     if (frame.request.action === "session_catalog") return { ok: true, value: { version: 1, rows: dispatched ? [main, worker] : [main] } };
     if (frame.request.action === "watch") return { ok: false, error: "peer disconnected" };
     if (frame.request.action === "session_page") return { ok: true, value: {
@@ -1195,7 +1361,7 @@ test("following new sessions opens a new worker workspace on its owning device o
   const app = await open("./fixtures/obpApp.tsx", { ...DESKTOP, host: { handlers: host.handlers } });
   await showDevices(app);
   await deviceMenu(app, "dev-b");
-  await app.press("device-agent-dev-b");
+  await app.press("device-superagent-dev-b");
   await app.waitFor("agent-follow-new");
   expect(host.fleetCalls.some(c => c.command === "open_workspace")).toBe(false);
   dispatched = true;
@@ -1204,7 +1370,7 @@ test("following new sessions opens a new worker workspace on its owning device o
   expect(host.fleetCalls.filter(c => c.command === "open_workspace")).toEqual([
     { command: "open_workspace", target: "dev-b", args: { request: { path: "/worktree", createLocal: true } } },
   ]);
-  expect(host.fleetCalls.find(c => c.command === "device_agent_control" && (c.args.request as {action: string}).action === "session_page"))
+  expect(host.fleetCalls.find(c => c.command === "device_superagent_control" && (c.args.request as {action: string}).action === "session_page"))
     .toMatchObject({ target: "dev-b", args: { request: { session: "new-worker" } } });
 });
 
@@ -1216,7 +1382,7 @@ test("an offline managed session is readable alongside local chats after reopeni
     online: false, canSend: false, running: false };
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string; request: { action: string } };
-    if (frame.action !== "device_agent_control") return invoke(data);
+    if (frame.action !== "device_superagent_control") return invoke(data);
     if (frame.request.action === "session_catalog") return { ok: true, value: { version: 1, rows: [row] } };
     return { ok: true, value: {
       row, cursor: "offline", earlier: false, permissions: [],

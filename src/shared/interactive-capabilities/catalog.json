@@ -1511,7 +1511,7 @@
       ],
       "items": [
         {
-          "id": "device-agent",
+          "id": "device-superagent",
           "titleZh": "管理设备上的 SuperAgent",
           "titleEn": "Manage a device SuperAgent",
           "descriptionZh": "从设备菜单启用实例、绑定渠道、与主会话对话，查看任务、审批文件写入和发布草稿 PR。",
@@ -1523,7 +1523,7 @@
             "reasonEn": "Device grants, write approval and publication require direct user interaction in the device menu."
           },
           "evidence": [
-            "command:device_agent_control"
+            "command:device_superagent_control"
           ]
         },
         {
@@ -14737,7 +14737,7 @@
     "cron": {
       "capabilityId": "feature.tasks-automation"
     },
-    "device_agent": {
+    "device_superagent": {
       "capabilityId": "feature.agents"
     },
     "custom_agent": {

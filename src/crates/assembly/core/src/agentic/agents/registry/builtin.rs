@@ -80,7 +80,7 @@ impl AgentRegistry {
     }
 
     fn from_builtin_agents(agents: HashMap<String, AgentEntry>) -> Self {
-        Self {
+        let registry = Self {
             agents: std::sync::RwLock::new(agents),
             project_subagents: std::sync::RwLock::new(HashMap::new()),
             user_custom_agents_loaded: std::sync::RwLock::new(false),
@@ -88,7 +88,18 @@ impl AgentRegistry {
             external_subagents: std::sync::Arc::new(
                 super::external::ExternalSubagentRegistryState::new(),
             ),
+        };
+        #[cfg(feature = "superagent")]
+        for role in crate::agentic::agents::superagent::roles() {
+            registry.register_agent(
+                Arc::new(role),
+                AgentCategory::Hidden,
+                AgentSource::Builtin,
+                None,
+                None,
+            );
         }
+        registry
     }
 
     /// Register a new agent. For custom SubAgent, pass Some(custom_config); for builtin/Mode/Hidden pass None.

@@ -4917,6 +4917,12 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
                     OpenBitFunError::NotFound(format!("Session not found: {session_id}"))
                 })?;
             self.ensure_session_runtime_ownership(&session_id, None)?;
+            #[cfg(feature = "superagent")]
+            if session.created_by.as_deref() == Some(crate::superagent::CREATOR) {
+                return Err(OpenBitFunError::Validation(
+                    "SuperAgent sessions cannot change roles for delegated commands".into(),
+                ));
+            }
             if session.config.is_remote_workspace() {
                 return Err(OpenBitFunError::NotImplemented(
                     "External subagent command delegation is unavailable for remote workspaces"
@@ -7301,6 +7307,43 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
         )
         .await?;
         let runtime_agent_type = primary_agent_binding.runtime_agent_key.clone();
+        #[cfg(feature = "superagent")]
+        let direct_turn = if session.created_by.as_deref() == Some(crate::superagent::CREATOR)
+            && submission_policy.trigger_source == DialogTriggerSource::DesktopUi
+            && session.agent_type == runtime_agent_type
+            && !session.config.is_remote_workspace()
+        {
+            let direct = crate::superagent::admit_conversation(
+                &session_id,
+                &runtime_agent_type,
+                session.config.workspace_path.as_deref(),
+                turn_id.as_deref(),
+                &user_input,
+            )
+            .await
+            .map_err(|e| OpenBitFunError::Validation(e.to_string()))?;
+            additional_prepended_messages.push(Message::internal_reminder(
+                InternalReminderKind::Generic,
+                direct.reminder.clone(),
+            ));
+            Some(direct)
+        } else {
+            None
+        };
+        #[cfg(feature = "superagent")]
+        let device_tools = if let Some(direct) = &direct_turn {
+            Some(direct.catalog.clone())
+        } else {
+            crate::superagent::restrict_turn(
+                &session_id,
+                session.created_by.as_deref(),
+                &session.agent_type,
+                &runtime_agent_type,
+                turn_id.as_deref(),
+                submission_policy.trigger_source,
+            )?
+        };
+
         let primary_route_key = primary_agent_binding.route_key.clone();
         let external_agent_generation_lease = primary_agent_binding.lease;
 
@@ -7597,6 +7640,25 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
             runtime_tool_restrictions,
             self.session_manager.is_transient_session(&session_id),
         );
+
+        #[cfg(feature = "superagent")]
+        let runtime_tool_restrictions = if let Some(tools) = device_tools {
+            let mut restrictions = runtime_tool_restrictions;
+            let allowed = &mut restrictions.allowed_tool_names;
+            if allowed.is_empty() {
+                allowed.extend(tools);
+            } else {
+                allowed.retain(|tool| tools.contains(tool));
+                if allowed.is_empty() {
+                    return Err(OpenBitFunError::Validation(
+                        "No permitted device tools".into(),
+                    ));
+                }
+            }
+            restrictions
+        } else {
+            runtime_tool_restrictions
+        };
 
         let mut turn_tool_context = build_turn_tool_context(
             &session_id,
@@ -8228,6 +8290,8 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
             // generation alive for the whole turn. Source updates affect only
             // the next turn.
             let _external_agent_generation_lease = external_agent_generation_lease;
+            #[cfg(feature = "superagent")]
+            let _direct_turn = direct_turn;
             // Keep exact turn settlement pending until every tail write in
             // this spawned task has completed.
             let _turn_settlement_registration = turn_settlement_registration;
@@ -8387,6 +8451,15 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
             .ok_or_else(|| {
                 OpenBitFunError::NotFound(format!("Session not found: {}", request.session_id))
             })?;
+        #[cfg(feature = "superagent")]
+        if crate::agentic::agents::superagent::is_role(&session.agent_type)
+            || session.created_by.as_deref() == Some(crate::superagent::CREATOR)
+        {
+            // Manual replay would lose the engine's lease and the read-only scope.
+            return Err(OpenBitFunError::Validation(
+                "Recover this assignment through the owning SuperAgent instance".into(),
+            ));
+        }
         if session.kind != SessionKind::Standard {
             return Err(OpenBitFunError::Validation(
                 "Interrupted turn recovery is supported only for standard user sessions"
@@ -15087,6 +15160,14 @@ Update the persona files and delete BOOTSTRAP.md as soon as bootstrap is complet
             .session_manager
             .get_session(session_id)
             .ok_or_else(|| OpenBitFunError::NotFound(format!("Session not found: {session_id}")))?;
+        #[cfg(feature = "superagent")]
+        if session.created_by.as_deref() == Some(crate::superagent::CREATOR)
+            || crate::agentic::agents::superagent::is_role(mode_id)
+        {
+            return Err(OpenBitFunError::Validation(
+                "SuperAgent roles are fixed by the instance".into(),
+            ));
+        }
         let workspace = self
             .session_manager
             .build_workspace_binding(&session.config)

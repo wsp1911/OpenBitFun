@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "digest": "fnv1a64:13bf4ca9c66b3aff",
+  "digest": "fnv1a64:5502c7ba0553875d",
   "capabilities": {
     "ids": [
       "model_routing_v1",
@@ -1819,6 +1819,18 @@
     },
     {
       "id": "device_agent_control",
+      "surface": "retired",
+      "remoteWorkspace": "RemoteUnsupported",
+      "peer": {
+        "kind": "proxied"
+      },
+      "cliPeer": {
+        "kind": "unsupported",
+        "reason": "Command removed"
+      }
+    },
+    {
+      "id": "device_records_overview",
       "surface": "tauri_command",
       "remoteWorkspace": "WorkspaceAgnostic",
       "peer": {
@@ -1829,7 +1841,7 @@
       }
     },
     {
-      "id": "device_records_overview",
+      "id": "device_superagent_control",
       "surface": "tauri_command",
       "remoteWorkspace": "WorkspaceAgnostic",
       "peer": {
@@ -10359,13 +10371,13 @@
       }
     },
     {
-      "id": "device_agent_control",
+      "id": "device_records_overview",
       "route": {
         "kind": "by_target"
       }
     },
     {
-      "id": "device_records_overview",
+      "id": "device_superagent_control",
       "route": {
         "kind": "by_target"
       }

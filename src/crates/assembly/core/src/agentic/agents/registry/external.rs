@@ -642,6 +642,9 @@ impl AgentRegistry {
         expected_owner: Option<SessionAgentRouteOwner>,
         expected_route_key: Option<&str>,
     ) -> Option<ExternalPrimaryAgentTurnBinding> {
+        #[cfg(feature = "superagent")]
+        let external_sources_supported =
+            external_sources_supported && !crate::agentic::agents::superagent::is_role(logical_id);
         let logical_key = normalize_external_logical_id(logical_id);
         if external_sources_supported {
             if let Some(workspace_id) = workspace_id {
@@ -835,6 +838,10 @@ fn local_binding(logical_id: &str, runtime_agent_key: &str) -> ExternalSubagentI
 /// restore, and compaction. Other subagents (e.g. `ReviewWorker`,
 /// `ReviewJudge`) stay restricted.
 fn is_builtin_session_primary_agent(id: &str) -> bool {
+    #[cfg(feature = "superagent")]
+    if crate::agentic::agents::superagent::is_role(id) {
+        return true;
+    }
     matches!(
         id,
         CODE_REVIEW_AGENT_TYPE | DEEP_REVIEW_AGENT_TYPE | REVIEW_FIXER_AGENT_TYPE | "OpenBitFun"

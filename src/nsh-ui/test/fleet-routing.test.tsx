@@ -605,8 +605,13 @@ test("the shared UI over a fleet entry addresses every product command and lists
   // Every call is a fleet verb, a controller-local command, or a fleet_call.
   const plain = host.calls.filter(call => call.command !== "fleet_call").map(call => call.command);
   expect(plain.filter(command => !isFleetPlainCommand(command))).toEqual([]);
-  // The context is the entry's own device: every addressed call names it.
-  expect([...new Set(host.fleetCalls.map(call => call.target))]).toEqual(["dev-a"]);
+  // The sidebar discovers managed sessions on each visible device. All
+  // workspace and session operations still target the context device.
+  const catalogs = host.fleetCalls.filter(call => call.command === "device_superagent_control");
+  expect([...new Set(catalogs.map(call => call.target))].sort()).toEqual(["dev-a", "dev-b"]);
+  for (const call of catalogs) expect(call.args).toEqual({ request: { action: "session_catalog" } });
+  const contextCalls = host.fleetCalls.filter(call => call.command !== "device_superagent_control");
+  expect([...new Set(contextCalls.map(call => call.target))]).toEqual(["dev-a"]);
   // The entry streams the context device in full (`fleet_subscribe`).
   const follows = host.calls.filter(call => call.command === "fleet_subscribe").map(call => call.args.request);
   expect(follows[follows.length - 1]).toEqual({ follow: { "dev-a": { all: true } } });

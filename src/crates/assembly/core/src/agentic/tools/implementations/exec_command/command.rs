@@ -1132,10 +1132,24 @@ impl Tool for ExecCommandTool {
 
         let (mut in_flight_guard, in_flight_handle) =
             InFlightLocalExecGuard::new(Arc::clone(terminal_port));
+        let mut env = Self::command_env();
+        let argv = if let Some(scoped) = super::environment::lookup(
+            context.session_id.as_deref(),
+            context.dialog_turn_id.as_deref(),
+        )? {
+            scoped.prepare(
+                &shell.path,
+                exec_command_shell_kind(&shell.shell_type),
+                cmd,
+                &mut env,
+            )?
+        } else {
+            Self::argv_for_shell(&shell.path, &shell.shell_type, cmd)
+        };
         let request = TerminalExecCommandRequest {
-            argv: Self::argv_for_shell(&shell.path, &shell.shell_type, cmd),
+            argv,
             cwd: workdir.clone(),
-            env: Self::command_env(),
+            env,
             tty,
             yield_time_ms: Some(yield_time_ms),
             max_output_chars: None,

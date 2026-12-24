@@ -1,5 +1,5 @@
-import { managedTarget, managedPage, managedError, managedRefresh, managedLoadingEarlier, earlierManaged, observeManaged } from "../managedSessions";
-import { ManagedHeader, ManagedComposer } from "./DeviceAgentPanel";
+import { directConversation, managedAction, managedBusy, managedCurrentRow, managedDraft, managedRow, managedTarget, usesManagedTranscript, managedPage, managedError, managedRefresh, managedLoadingEarlier, earlierManaged, observeManaged } from "../managedSessions";
+import { manageConversation, showMainConversation, InstanceControls } from "./DeviceSuperAgentPanel";
 /**
  * Sessions conversation viewport — combines OpenBitFun Tauri's `FlowChat` Muse
  * progressive-disclosure transcript and 3-band `ChatInput` dock with the calm,
@@ -4099,6 +4099,12 @@ async function resumeInterruptedTurn(turn: unknown, pane: 0 | 1): Promise<void> 
 }
 
 /** Why a settled turn stopped and which recovery actions this session can offer. */
+function isManagedPane(pane?: 0 | 1): boolean {
+  return pane === 1
+    ? Boolean(managedRow(secondarySessionDevice(), secondarySessionId() ?? ""))
+    : Boolean(managedTarget());
+}
+
 function TurnFailureNotice(props: { turn: unknown; failure: TurnFailure; pane?: 0 | 1; ephemeral?: boolean }) {
   const isSecondary = props.pane === 1;
   const reviewTarget = computed(() => {
@@ -4127,10 +4133,10 @@ function TurnFailureNotice(props: { turn: unknown; failure: TurnFailure; pane?: 
   const hasModelAction = computed(() => Boolean(guidance()?.modelAction));
   const hasGuidanceDiagnostic = computed(() => Boolean(guidance()?.diagnostic));
   const canResume = computed(() =>
-    !props.ephemeral && Boolean(interruptedRecoveryOf(props.turn)) && Boolean(recoveryTarget(props.pane ?? 0)) && !isBusy(),
+    !props.ephemeral && !isManagedPane(props.pane) && Boolean(interruptedRecoveryOf(props.turn)) && Boolean(recoveryTarget(props.pane ?? 0)) && !isBusy(),
   );
   const canRetry = computed(() =>
-    (props.pane === 1 || !managedTarget()) && Boolean(prompt() || promptImages().length > 0 || referenceDraft()?.references.length) && !isBusy(),
+    (props.ephemeral || !isManagedPane(props.pane)) && Boolean(prompt() || promptImages().length > 0 || referenceDraft()?.references.length) && !isBusy(),
   );
   const hasActions = computed(() =>
     hasModelAction() || hasGuidanceDiagnostic() || canResume() || canRetry(),
@@ -4641,7 +4647,7 @@ function TranscriptBlockCell(props: {
               text={r().text}
               timestamp={r().timestamp}
               turnId={r().turnId}
-              historyAction={props.pane !== 1 && managedTarget() ? undefined : r().historyAction}
+              historyAction={isManagedPane(props.pane) ? undefined : r().historyAction}
               showCopy={r().showCopy}
               images={r().images}
               referenceDraft={r().referenceDraft}
@@ -7913,7 +7919,7 @@ function ComposerSubmitAction(props: {
 interface SessionComposerProps {
   pane: 0 | 1 | "btw";
   paneId: SessionPaneId;
-  slash: ComposerSlash;
+  slash?: ComposerSlash;
   modelAnchor: Signal<ViewRef | null>;
   handoff?: typeof primaryComposerDraft.acpHandoff;
   padX?: () => number;
@@ -8014,11 +8020,14 @@ function SessionComposer(props: SessionComposerProps) {
   const composerInset = () => props.padX?.() ?? sessionsPadX();
   const isDisabled = () => Boolean(props.disabled?.());
   const policyDevice = () => props.deviceId?.() || fleetDeviceContext();
+  const queueFollowup = () => Boolean(props.references?.().length) ||
+    directConversation(managedRow(props.deviceId?.() ?? activeSessionDevice(), props.sessionId() ?? "")) ||
+    midTurnSendPolicy(policyDevice()) === "queue";
   const placeholder = () => {
     if (props.pane === "btw" || !props.running() || isDisabled()) return props.placeholder();
     if (acpRunning()) return tr("session.placeholderRunning");
     const policy = midTurnSendPolicy(policyDevice());
-    if (props.references?.().length || policy === "queue") return tr("sessions.composerQueuePlaceholder");
+    if (queueFollowup()) return tr("sessions.composerQueuePlaceholder");
     return tr(policy === "immediate" ? "session.placeholderRunning" : "session.placeholder");
   };
   effect(() => {
@@ -8491,7 +8500,7 @@ function SessionComposer(props: SessionComposerProps) {
                         running={props.running}
                         canSend={canSubmit}
                         willQueue={() => props.pane !== "btw" && props.running()
-                          && (Boolean(props.references?.().length) || midTurnSendPolicy(policyDevice()) === "queue")}
+                          && queueFollowup()}
                         disabled={props.disabled}
                         compact={isTouch}
                         embedded
@@ -8525,7 +8534,7 @@ function SessionComposer(props: SessionComposerProps) {
                   running={props.running}
                   canSend={canSubmit}
                   willQueue={() => props.pane !== "btw" && props.running()
-                    && (Boolean(props.references?.().length) || midTurnSendPolicy(policyDevice()) === "queue")}
+                    && queueFollowup()}
                   disabled={props.disabled}
                   compact={isTouch}
                   sendLabel={props.sendAccessibilityLabel}
@@ -8774,6 +8783,13 @@ function agentPickerUsesAlternateCatalog(target: AgentPickerTarget | null): bool
 }
 
 function openAgentPickerFor(target: AgentPickerTarget, anchor: ViewRef | null): void {
+  const device = target.deviceId?.() ?? activeSessionDevice();
+  const role = managedRow(device, target.sessionId() ?? "");
+  if (role) {
+    closePickers();
+    manageConversation(device, role);
+    return;
+  }
   agentPickerAnchor.set(anchor);
   agentPickerTarget.set(target);
   closePickers("agent");
@@ -8812,6 +8828,7 @@ function AgentPickerTrigger(props: {
   const locked = props.locked ?? (() => false);
   const modeType = () => props.pane === "btw" ? agentTypeOf(sessionId(), props.deviceId?.())
     : composerAgentType(sessionId(), props.deviceId?.());
+  const role = () => managedRow(props.deviceId?.() ?? activeSessionDevice(), sessionId() ?? "");
   const label = props.accessibilityLabel ?? "agent-picker";
   const openHere = () => agentPickerOpen() && (agentPickerTarget()?.pane ?? 0) === props.pane;
   return (
@@ -8821,7 +8838,7 @@ function AgentPickerTrigger(props: {
         if (props.pane === 0) agentPickerAnchor.set(el);
       }}
       role="button"
-      accessibilityLabel={label}
+      accessibilityLabel={role() ? "managed-control" : label}
       onMouseEnter={() => props.onHoverChange?.(true)}
       onMouseLeave={() => props.onHoverChange?.(false)}
       onPress={() => {
@@ -8881,7 +8898,7 @@ function AgentPickerTrigger(props: {
           textOverflow: "ellipsis",
         }}
       >
-        {agentLabel(modeType())}
+        {role() ? role()?.ticket ? `Worker #${role()?.ticket}` : "SuperAgent" : agentLabel(modeType())}
       </Text>
     </View>
   );
@@ -13578,7 +13595,7 @@ function createRegularSessionPaneModel(slot: RegularSessionSlot): SessionPaneMod
   });
 
   const agentLocked = computed(() =>
-    isSessionAgentLocked({
+    Boolean(managedRow(slot.deviceId(), slot.sessionId() ?? "")) || isSessionAgentLocked({
       sessionId: slot.sessionId(),
       deviceId: slot.deviceId(),
       workspaceId: slot.workspaceId(),
@@ -13897,7 +13914,7 @@ function createRegularSessionPaneModel(slot: RegularSessionSlot): SessionPaneMod
       const target = actionTarget();
       if (!target) return [];
       const items: DropdownMenuItem[] = [];
-      if (!managedTarget() && splitPaneOpen() && activeSessionId() && secondarySessionId()) {
+      if (!usesManagedTranscript() && splitPaneOpen() && activeSessionId() && secondarySessionId()) {
         items.push({
           id: `${slot.id}-swap-panes`,
           label: tr("sessions.splitSwap"),
@@ -14036,12 +14053,12 @@ const PRIMARY_SLOT: RegularSessionSlot = {
   workspaceRoot: activeWorkspaceRoot,
   workspaceFallbackName: () => activeWorkspace()?.name ?? "",
   sessionSummary: activeSession,
-  turns: () => managedTarget() ? managedPage()?.turns ?? [] : sessionTurns(),
-  turnsLoading: () => managedTarget() ? !managedPage() && !managedError() : turnsLoading(),
-  hasEarlier: () => managedTarget() ? !!managedPage()?.earlier : hasEarlierTurns(),
-  loadingEarlier: () => managedTarget() ? managedLoadingEarlier() : loadingEarlierTurns(),
-  canLoadEarlierNow: opts => managedTarget() ? !!managedPage()?.earlier && !managedLoadingEarlier() : canLoadEarlierTurnsNow(opts),
-  loadEarlier: opts => managedTarget() ? earlierManaged() : loadEarlierTurns(opts),
+  turns: () => usesManagedTranscript() ? managedPage()?.turns ?? [] : sessionTurns(),
+  turnsLoading: () => usesManagedTranscript() ? !managedPage() && !managedError() : turnsLoading(),
+  hasEarlier: () => usesManagedTranscript() ? !!managedPage()?.earlier : hasEarlierTurns(),
+  loadingEarlier: () => usesManagedTranscript() ? managedLoadingEarlier() : loadingEarlierTurns(),
+  canLoadEarlierNow: opts => usesManagedTranscript() ? !!managedPage()?.earlier && !managedLoadingEarlier() : canLoadEarlierTurnsNow(opts),
+  loadEarlier: opts => usesManagedTranscript() ? earlierManaged() : loadEarlierTurns(opts),
   loadTurns,
   registerAutoBackfillGuard: registerTranscriptAutoBackfillGuard,
   resumeAutoBackfill: resumePrimaryAutoBackfill,
@@ -15502,6 +15519,18 @@ function SessionPaneComposer(props: {
       action();
     };
     const items: DropdownMenuItem[] = [];
+    const device = model.deviceId();
+    const managed = managedRow(device, model.ownSessionId() ?? "");
+    if (managed) {
+      items.push({
+        id: "manage-instance", icon: "inbox", label: tr("deviceSuperAgent.manage"),
+        onSelect: fromPlus(() => manageConversation(device, managed)),
+      });
+      if (managed.ticket) items.push({
+        id: "open-instance-main", icon: "inbox", label: tr("deviceSuperAgent.openMain"),
+        onSelect: fromPlus(() => showMainConversation(device, managed)),
+      });
+    }
     if (model.supportsWhiteboard) {
       items.push({
         id: `${model.id}-whiteboard`,
@@ -15562,7 +15591,7 @@ function SessionPaneComposer(props: {
     if (newSessionItem) items.push(newSessionItem);
 
     const compactAgentAllowed =
-      isCollapsed &&
+      !managed && isCollapsed &&
       !followed() &&
       !model.agentHidden() &&
       (model.isBtw || !isAcpAgentType(agentTypeOf(model.contextSessionId(), model.deviceId())));
@@ -15997,9 +16026,11 @@ function SessionPane(props: {
   });
 
   const managed = () => model.id === "primary" && managedTarget();
+  const instance = () => managedRow(model.deviceId(), model.ownSessionId() ?? "");
+  const standardTranscript = () => model.id !== "primary" || !usesManagedTranscript();
   effect(() => {
     const selected = managed();
-    if (selected) {
+    if (selected && usesManagedTranscript()) {
       managedRefresh();
       untracked(() => observeManaged(selected));
     }
@@ -16020,18 +16051,16 @@ function SessionPane(props: {
         controlInsets={props.controlInsets}
         style={props.style}
         header={
-          <If when={managed()} else={<SessionPaneHeader
+          <SessionPaneHeader
             model={model}
             runtime={runtime}
             isPrimarySlot={props.isPrimarySlot}
             paneToRight={props.paneToRight}
             auxPaneHosted={props.auxPaneHosted}
             compact={compact}
-          />}>
-            <ManagedHeader />
-          </If>
+          />
         }
-        banners={<If when={!managed()}>{model.buildBanners(runtime, compact)}</If>}
+        banners={<If when={standardTranscript()}>{model.buildBanners(runtime, compact)}</If>}
         transcript={
           <If when={!model.showEmptyPicker()} else={<SecondaryEmptyPicker />}>
             <SessionPaneTranscript
@@ -16043,7 +16072,7 @@ function SessionPane(props: {
           </If>
         }
         preComposer={
-          <If when={!managed() && Boolean(model.ownSessionId())}>
+          <If when={standardTranscript() && Boolean(model.ownSessionId())}>
             <>
               <If when={!model.isBtw}>
                 <SessionOfflineNotice deviceId={model.deviceId} accessibilityLabel={model.ids.offlineNoticeLabel} />
@@ -16070,10 +16099,59 @@ function SessionPane(props: {
           </If>
         }
         composer={
-          <If when={managed()} else={<If when={model.hasSession()}>
-            <SessionPaneComposer model={model} runtime={runtime} compact={compact} />
+          <If when={managed() && !directConversation(instance())} else={<If when={model.hasSession()}>
+            <>
+              <If when={instance()?.canAnswer}>
+                <Button size="sm" accessibilityLabel="managed-answer" label={tr("deviceSuperAgent.answer")}
+                  onPress={() => { const row = instance(); if (row) manageConversation(model.deviceId(), row); }} />
+              </If>
+              <If when={instance() && !instance()?.canSend} else={
+                <SessionPaneComposer model={model} runtime={runtime} compact={compact} />
+              }>
+                <InlineBanner tone="warning" message={tr("deviceSuperAgent.readOnly")} />
+              </If>
+            </>
           </If>}>
-            <ManagedComposer />
+            <>
+              <InstanceControls />
+              <If when={managedCurrentRow()?.canSend}>
+                <SessionComposer
+                  pane={model.composerPane}
+                  paneId={model.id}
+                  modelAnchor={runtime.modelAnchor}
+                  sessionId={model.ownSessionId}
+                  deviceId={model.deviceId}
+                  workspaceId={model.workspaceId}
+                  draft={managedDraft}
+                  padX={padX}
+                  placeholder={() => tr(managedCurrentRow()?.directAgent ? "session.placeholder" :
+                    managedCurrentRow()?.canAnswer ? "deviceSuperAgent.answer" :
+                    managedCurrentRow()?.ticket ? "deviceSuperAgent.follow" : "deviceSuperAgent.message")}
+                  disabled={managedBusy}
+                  running={() => false}
+                  canSend={() => Boolean(managedDraft().trim()) && !managedBusy()}
+                  images={() => []}
+                  files={() => []}
+                  onRemoveImage={() => {}}
+                  onRemoveFile={() => {}}
+                  onSubmit={() => { if (managedDraft().trim()) void managedAction(); }}
+                  onStop={() => {}}
+                  inputAccessibilityLabel="managed-input"
+                  sendAccessibilityLabel="managed-send"
+                  stopAccessibilityLabel="managed-stop"
+                  plusAccessibilityLabel="managed-menu"
+                  showModelPicker={false}
+                  plusItems={(_, __, close) => [{
+                    id: "manage-instance", icon: "inbox", label: tr("deviceSuperAgent.manage"),
+                    onSelect: () => {
+                      close();
+                      const row = instance();
+                      if (row) manageConversation(model.deviceId(), row);
+                    },
+                  }]}
+                />
+              </If>
+            </>
           </If>
         }
       />
@@ -16290,7 +16368,7 @@ function SessionWorkspace(props: SessionsSceneProps) {
             }}
             onReset={() => setSessionSplitRatio(SESSION_SPLIT_DEFAULT_RATIO)}
           />
-          <If when={!managedTarget() && canSwapSplit() && dividerNear()}>
+          <If when={!usesManagedTranscript() && canSwapSplit() && dividerNear()}>
             <NativeButton
               tooltip={resolveTooltip(tr("sessions.splitSwap"))}
               accessibilityLabel="split-divider-swap"

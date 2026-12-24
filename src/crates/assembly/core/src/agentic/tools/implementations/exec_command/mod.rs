@@ -4,6 +4,10 @@ mod command;
 mod completion;
 mod control;
 mod env_snapshot;
+mod environment;
+#[cfg(feature = "superagent")]
+pub(crate) use environment::Binding as CommandEnvironmentBinding;
+pub use environment::LocalCommandEnvironment;
 mod input;
 mod local_shell;
 mod permission_glob;

@@ -220,7 +220,7 @@ const CORE_TOKIO_FEATURES = new Map([
   ['browser-control', ['net', 'rt', 'time']],
 ]);
 const CORE_TOKIO_AGGREGATES = new Set([
-  'project-agent',
+  'superagent',
   // PTC composes the Agent Runtime baseline and the service-owned Node runtime.
   'ptc-runtime',
   'external-sources',
@@ -344,7 +344,7 @@ function reqwestDependencyFeatureReferences(references) {
 }
 
 const REQWEST_PACKAGE_PROFILES = new Map([
-  ['openbitfun-device-agent', {
+  ['openbitfun-device-superagent-host', {
     dependencyFeatures: ['json'],
     kind: 'dev',
     optional: false,
@@ -593,7 +593,7 @@ const THIRD_PARTY_CAPABILITY_PROFILES = new Map([
       // The shared OBP crate's listeners (feature `server`): JSON routes and
       // the WebSocket upgrade, for the desktop backend and the CLI host.
       ['openbitfun-obp', dependencyProfile(['json', 'ws'], { optional: true })],
-      ['openbitfun-device-agent', dependencyProfile(['json'])],
+      ['openbitfun-device-superagent-host', dependencyProfile(['json'])],
       ['openbitfun-miniapp-market-server', dependencyProfile(['json'])],
       ['openbitfun-miniapp-market-service', dependencyProfile(['json'])],
       ['openbitfun-relay-server', dependencyProfile([])],
@@ -1650,7 +1650,7 @@ export function findProductEntrypointCoreFeatureViolations(
       'workspace-icons',
       'tools-pages',
       ...acpActiveCoreFeatures,
-      'project-agent', // Device-scoped operator commands and daemon instance driver.
+      'superagent', // Device-scoped operator commands and daemon instance driver.
       'decision-model-credentials',
       'i18n-runtime',
       'plugin-runtime',

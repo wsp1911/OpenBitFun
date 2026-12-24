@@ -603,33 +603,47 @@ A turn survives disconnects: frontends are observers, jobs belong to their targe
 
 ## 11. 本机 SuperAgent 实例和 Worker
 
-`openbitfun-core` 的可选 feature `project-agent` 提供 [InstanceHost](../../src/crates/assembly/core/src/project_agent/mod.rs)。
+`openbitfun-core` 的可选 feature `superagent` 提供 [InstanceHost](../../src/crates/assembly/core/src/superagent/mod.rs)。
+桌面端、CLI daemon 和独立程序 `openbitfun-device-superagent` 共用 `openbitfun-device-superagent-host`。
+主会话的协调工具使用 `Orchestrator` 前缀，Worker 的派工工具使用 `Assignment` 前缀。主会话派工受实例和来源绑定共同授权。
 桌面端和 CLI daemon 只恢复用户启用的实例。账号级 Cloud SuperAgent 的开关和调度策略保持独立。
 [superagent-engine](https://github.com/wsp1911/superagent-engine) 负责工单、租约、授权与幂等回执，
 Core 负责连接 Git、存储和原生会话。每个实例使用独立的私有数据根和一个逻辑主会话，每代派工使用独立的 Worker 会话。
-实例 ID 决定存储、租约、运行身份和渠道绑定。主会话在实例的 `workspace/` 下运行，可在没有项目授权时对话。
-每个实例可授权一个本机项目。引擎将项目 ID 写入派工，宿主按 ID 解析登记的仓库。Runtime 只对主会话和 Worker 实际运行的工作区持有所有权，多个实例可使用同一仓库作为基线。
-两种角色都通过 `openbitfun-agent/in-process` 在当前进程执行。实例独占会话写入权，使用独立的会话存储目录。
-设备宿主通过 `device_agent_control` 发布托管会话目录，按所属设备和工作区稳定 ID 将主会话、各次 Worker 派工挂到侧栏。
-聊天页从同一宿主分页读取原生记录，按游标更新正在执行的轮次，复用普通会话的消息和工具视图。
-打开工作区不会让普通会话协调器重新加载或执行这些会话。发送、回答和审批仍由实例校验并处理。
-停用时保存只读目录，旧派工也只允许查看。是否跟随新会话由各窗口单独选择，后台运行不依赖窗口。
+实例 ID 决定存储、租约、运行身份和渠道绑定。主会话在实例的 `workspace/` 下运行，可在没有派工授权时对话。
+设备宿主将已校验的渠道、绑定 ID 和路径组合为派工目标。GitHub 路径使用已核验的仓库数字 ID。Threadport 按匹配的规则传递目标，变更绑定后旧消息不能切换授权。引擎用 `Incoming.target` 选取 `Policy.targets` 中的授权并把 ID 固定在 `Assignment.project`。设备所有者的新请求使用默认授权，跟进已有任务时沿用原目标。用户文本、模型和 Git origin 都不能选择机器人身份。
+桌面端和 CLI daemon 创建标准产品会话，分别固定为 `SuperAgentMain` 和 `SuperAgentWorker`。独立 SDK 宿主使用自己的会话存储。
+设备通过 `device_superagent_control` 发布会话目录。目录行的 `directAgent` 表示该宿主支持直接对话，缺省时保留旧设备的输入协议。NSH 按设备和工作区 ID 打开标准会话页。自动打开新会话由各窗口单独选择。
+
+- 桌面直接对话走 `submit_user_message`。正常会话和自动派工共用目标设备的 DialogScheduler。忙时人工消息排队执行，以免打断正在提交报告的轮次。同机另一个进程通过 `session_chat` 把文本交给持有会话的进程，并通过 `session_page` 查看记录和授权请求。
+- 直接对话需要在线实例及其登记的会话、角色和本地工作区。Worker 还要核对当前派工、绑定授权和任务目录回执。已停止、已替换的派工与停用的实例只允许回看。用户输入和会话元数据不能构造派工凭据。
+- 主会话可以回答问题和通过 `OrchestratorTasks` 查询当前实例内获授权的任务。明确要求派工或管理任务时，`OrchestratorRequest` 只能把本轮原始文本交给实例收件箱。宿主以会话和轮次 ID 去重，随后由引擎发起评估。直接对话不持有评估或复核租约。
+- 同一角色的直接聊天与自动轮次使用相同的工具定义和系统提示词。直接聊天的授权通过内部提醒传递，自动轮次的任务卡放在本轮模型输入里。工具执行时核验实际会话、轮次、角色和权限。即使模型能看到工具定义，直接聊天也不能调用派工报告、渠道回复或工单管理工具。
+- Worker 直接聊天通过引擎的 `assignment_scope` 查询当前代次和会话的原始读写授权。可写工单在交付后仍能直接修改、测试并按要求更新 PR。只读工单和仅汇报的自动轮次不能写入或启动 Shell。可写轮次使用同一套机器人和分支配置，Shell 环境按会话和轮次共同隔离。
+- 正式补充与回答通过任务面板提交，回答绑定工单版本。渠道输入、Worker 回报和派工在会话中带有来源标记。
+
+### 提示词和任务来源
+
+[内置提示词片段](../../src/crates/assembly/agent-content/prompts/fragments/) 在编译时组装。主会话和 Worker 共用来源边界、沟通规范和桌面语言偏好。外部回帖优先沿用发件人的语言。[Worker 模板](../../src/crates/assembly/agent-content/prompts/agents/superagent_worker.md) 独立维护编码、持续执行和委派指导。各角色分别声明自己的工具和权限规则。角色模板展开后的内容参与提示词缓存标识，任务数据不进入系统提示词。
+
+主会话派工时提供短标题、授权范围和可选的 `workspace_name` 命名建议。引擎按原顺序向 Worker 交付本批输入，保留原始交付 ID。Worker 结合原文和项目规范决定实现与验收方式。已有任务的验收条件仍可读取。
+
+自动轮次从引擎领取的任务构造 JSON 任务卡。读取渠道前后核对租约，最多并发读取首尾两条交付的来源。产品宿主按当前角色补入管理权限、待回答问题或非敏感 GitHub 绑定。卡片正文超过 24 KiB 时依次省略讨论列表、来源页或整个上下文，并显式提示调用对应角色的上下文工具补读。原始交付和来源快照不变。工具始终向引擎核对实时权限。
 
 ### 应用接入
 
-1. 宿主为每个实例选择独立的仓库外数据目录。只把允许共享会话历史的渠道绑定到同一实例。实例策略和项目授权共同限制派工。
+1. 宿主为每个实例选择独立的仓库外数据目录。只把允许共享会话历史的渠道绑定到同一实例。实例策略和来源授权共同限制派工。
    `open_configured` 通过已初始化的 `AIClientFactory` 核验已批准的模型 ID 与配置指纹。`open_local` 接受宿主提供的 `ModelProvider`。
    宿主应保护私有目录，其中包含会话、明文请求、权限记录与工单数据。
 2. 实现 `InstanceIo`，单独运行 `serve`。用克隆的句柄执行 `submit` 和 `snapshot`。
    宿主认证来源并提交 `Receive`，在来源确认接收后提交 `Confirm`。只有可信宿主能构造操作员命令。
    `InstanceIo::reply` 接收原交付 ID，以实例与动作 ID 去重，遇到 `Inspect` 只能核对既有投递。
-3. 主会话使用四个项目工具，Worker 使用三个派工工具和工作树文件工具。设备宿主在注册来源读取器后，向两个角色提供只读的 `SourceRead`。
-   `ProjectContext` 和 `AssignmentContext` 根据引擎当前任务读取来源。主会话使用当前批次或复核的交付 ID，Worker 使用原始委托及本轮补充的交付 ID。自动加载首尾两份，其他交付可以按 ID 查询。
+3. 主会话按轮次使用协调工具，Worker 按派工范围使用报告工具和工作区工具。设备宿主在注册来源读取器后，向两个角色提供只读的 `SourceRead`。
+   `OrchestratorContext` 和 `AssignmentContext` 根据引擎当前任务读取来源。主会话使用当前批次或复核的交付 ID，Worker 使用原始委托及本轮补充的交付 ID。自动加载首尾两份，其他交付可以按 ID 查询。
    Threadport 只返回目标匹配、已完成且未撤销的事件。宿主按交付保存首次来源快照，在网络请求前后核验授权，读取期间释放引擎和队列锁。来源内容不改变触发条件、派工权限或回复地址。
    宿主只放行当前角色已注册的内部协议调用，实际执行时再检查原生 Session、Turn 和引擎身份。
-   目录、文本搜索和文件访问通过原生权限邮箱交由 `approve_file` 逐次决定。写入范围内的固定测试命令使用独立的 `approve_tests`，两者默认拒绝。测试由 `ProcessTreeChild` 管理，测试代码拥有宿主用户权限。执行前重新校验工作树和任务，超时或取消时清理进程树。没有通用 Shell、自动 MCP、Git 推送或自动发布工具。
-4. `WorktreeService` 按派工申请带 claim 的托管 worktree，基线来自创建时的 HEAD，关闭复制本地改动。
-   复用时检查原始回执、claim、仓库、路径和基线。停止任务不会自动删除工作成果。宿主可通过 `attempts` 定位交付，确认完成交接后再通过 worktree owner 释放相应 claim。
+   产品宿主为自动派工选用实例配置中的模型和完全访问模式，工具执行仍受本次派工限制。可写派工通过隔离的 Shell 环境使用机器人身份，报告中的 PR 由宿主核验。独立 SDK 宿主的文件访问和固定测试分别使用 `approve_file` 和 `approve_tests`，默认拒绝。
+4. 宿主在实例的 `work/` 或指定的本机父目录下为每代 Worker 创建空目录。宿主规范化任务名并附加随机后缀。会话登记在任务根目录，目录回执保存在外部。无需仓库缓存或 Git 基线。原有本地项目配置仍可使用原工作树回执。
+   Worker 需要仓库时自行克隆到子目录，按项目规则工作。恢复前验证代次、会话和路径。原目录继续保留现有资源，新目录重试分配新会话。旧代次和已停止任务仅在操作者明确确认后清理，客户端只传工单号、代次和修订号。
 5. 关闭时取消 `serve` 的 shutdown token 并等待已启动任务结束。需要中断具体 Worker 时先提交 `Stop`，等待 `Stopped`。
    同一私有目录只允许一个宿主持有写锁。不要将主会话的模型资源排在全部 Worker 之后。
 
@@ -638,17 +652,17 @@ Core 负责连接 Git、存储和原生会话。每个实例使用独立的私�
 在首次请求模型前，宿主持久化原生 Session、Turn 和输入水位。重新打开时通过原生记录核对仍处于运行中的轮次。
 已完成但缺少终结报告的任务进入 `AwaitingReport`。无法证明终态时保留相应名额，`reconcile_running` 返回待核对的轮次。
 已经领取的动作需等原租约过期后才能进入核对。缺失资源回执、未结算的原生工具日志或结果未知的外发操作需要宿主进一步处理，不能直接补跑。
-实例宿主只接收本地路径。可选的 [实例收件箱](../../src/apps/project-agent/README.md) 在应用边界嵌入 Threadport，接收 GitHub 轮询事件以及 GitHub 和飞书回调。
+实例宿主只接收本地路径。可选的 [实例收件箱](../../src/apps/device-superagent/README.md) 在应用边界嵌入 Threadport，接收 GitHub 轮询事件以及 GitHub 和飞书回调。
 同一地址只绑定一个实例或命名普通会话。引擎确认前核对连接器接收回执，回帖通过稳定的交付与报告 ID 进入发件箱，平台回执单独记录。
-[设备宿主](../../src/crates/interfaces/device-agent/src/management.rs) 将设备菜单的 `device_agent_control` 请求通过 OBP 路由到指定的 Fleet 设备。实例名只在该设备的用户数据目录内解析。主会话和 Worker 可以使用不同的模型。操作者的输入也经过收件箱，以请求 ID 去重。外部消息没有操作员权限。
+[设备宿主](../../src/crates/interfaces/device-superagent/src/management.rs) 将设备菜单的 `device_superagent_control` 请求通过 OBP 路由到指定的 Fleet 设备。实例名只在该设备的用户数据目录内解析。主会话和 Worker 可以使用不同的模型。操作者提交的正式任务请求也经过收件箱，以请求 ID 去重。外部消息没有操作员权限。
 桌面和 CLI daemon 通过私有目录锁选出唯一宿主。另一进程使用带随机凭据的本机回环连接转发请求，不重放结果未知的操作。宿主退出后，仍在运行的另一进程重新读取启用的配置、恢复引擎和收件箱。配置文件不含平台凭据。
 设备宿主通过目标设备的 gh-agent、gh 或本地加密凭据库获取 GitHub 身份。设置时解析仓库名和用户名，按数字 ID 固定授权。Threadport 将轮询与回调映射为同一事件。宿主按机器人、仓库和事件流保存游标，在收件箱持久化后推进，重启重读由收件箱去重。仅轮询时不启动 Webhook 监听。
-Diff 与发布按当前派工重新核验工作树。设备宿主在 Git 副作用前保存交付记录，只将核对过仓库 ID、分支、提交及草稿状态的 PR 关联回工单。当前设备能力只开放同机 Git，SSH、Docker 和 Detached Dispatch 暂未支持受限 Worker 执行。
+GitHub 绑定在首次克隆前提供机器人环境。宿主用工作区 Git 发现服务定位子仓库，核验拉取与推送地址、仓库 ID、机器人、派工分支、提交和 PR 状态。无法唯一定位时拒绝关联。漏报恢复只查询已有 PR。当前设备能力只开放同机 Git，SSH、Docker 和 Detached Dispatch 暂未支持受限 Worker 执行。
 
 以下测试使用隔离的宿主目录和临时 Git 仓库。最后一条显式调用指定配置中的主模型，可能产生模型费用。测试接收器只在内存中收集回帖。
 
 ```sh
-cargo test --locked -p openbitfun-core --no-default-features --features project-agent --lib project_agent::tests::
+cargo test --locked -p openbitfun-core --no-default-features --features superagent --lib superagent::tests::
 cargo test --locked -p openbitfun-services-core --no-default-features --features workspace-writer --lib workspace_writer::
-OBF_AGENT_TEST_CONFIG=/path/to/app.json cargo test --locked -p openbitfun-core --no-default-features --features project-agent --lib project_agent::tests::live_model -- --ignored
+OBF_AGENT_TEST_CONFIG=/path/to/app.json cargo test --locked -p openbitfun-core --no-default-features --features superagent --lib superagent::tests::live_model -- --ignored
 ```

@@ -13,7 +13,7 @@ import { localizeHostError, tr } from "./i18n";
 import { removeAccountDevice, saveDeviceAlias } from "./accountDevicesStore";
 import { controllerPort } from "./controller/controllerPort";
 import type { DeviceTreeNode } from "./deviceTree";
-import { DeviceAgentSheet, openDeviceAgent } from "./scenes/DeviceAgentPanel";
+import { DeviceSuperAgentSheet, openDeviceSuperAgent } from "./scenes/DeviceSuperAgentPanel";
 import { DeviceJobsSheet, deviceJobsAvailable, openDeviceJobs } from "./scenes/DeviceJobsPanel";
 import { canOpenRemoteDesktop, openRemoteDesktop, remoteDesktopDeviceId } from "./remoteDesktopStore";
 import { openNewWorkspaceModal, openSshConnectionModal } from "./sshRemoteStore";
@@ -216,9 +216,9 @@ export function deviceMenuItems(node: DeviceTreeNode): DropdownMenuItem[] {
     );
   }
   items.push({
-    id: `device-agent-${id}`, icon: "inbox", label: tr("deviceAgent.title"),
-    accessibilityLabel: `device-agent-${id}`, disabled: unreachable,
-    onSelect: () => openDeviceAgent(fleetActive() ? node.deviceId : "", node.name),
+    id: `device-superagent-${id}`, icon: "inbox", label: tr("deviceSuperAgent.title"),
+    accessibilityLabel: `device-superagent-${id}`, disabled: unreachable,
+    onSelect: () => openDeviceSuperAgent(fleetActive() ? node.deviceId : "", node.name),
   });
   // The jobs this computer sent: controller-local commands, so only this desktop draws them.
   if ((node.isClient || !fleetActive()) && !controllerPort() && !compactLayout() && deviceJobsAvailable()) {
@@ -378,7 +378,7 @@ export function DeviceActionDialogs(): JSX.Element {
   return (
     <>
       <DeviceRenameDialog />
-      <DeviceAgentSheet />
+      <DeviceSuperAgentSheet />
       <UpdateDialog />
       <If when={!controllerPort()}>
         <DeviceJobsSheet />

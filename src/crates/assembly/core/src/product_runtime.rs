@@ -4246,79 +4246,85 @@ impl AgentTurnSettlementPort for CoreSessionOperationsPort {
         &self,
         request: AgentTurnSettlementRequest,
     ) -> PortResult<AgentTurnSettlementResult> {
-        if request.wait_timeout_ms == 0 {
-            return Err(PortError::new(
-                PortErrorKind::InvalidRequest,
-                "turn settlement timeout must be greater than zero",
-            ));
-        }
-        let wait_error = self
-            .coordinator
-            .wait_for_turn_settlement(
-                &request.session_id,
-                &request.turn_id,
-                Duration::from_millis(request.wait_timeout_ms),
-            )
-            .await
-            .err()
-            .map(runtime_port_error);
-        if let Some(error) = wait_error
-            .as_ref()
-            .filter(|error| error.kind != PortErrorKind::OutcomeUnknown)
-        {
-            return Err(error.clone());
-        }
-
-        let session_manager = self.coordinator.get_session_manager();
-        let _mutation = session_manager
-            .acquire_session_mutation(&request.session_id)
-            .await
-            .map_err(runtime_port_error)?;
-        let turn_is_loaded = session_manager
-            .get_session(&request.session_id)
-            .is_some_and(|session| {
-                session
-                    .dialog_turn_ids
-                    .iter()
-                    .any(|turn_id| turn_id == &request.turn_id)
-            });
-        let persisted_turns = session_manager
-            .load_persisted_transcript_turns_locked(&request.session_id)
-            .await
-            .map_err(runtime_port_error)?;
-        let turn = persisted_turns
-            .as_deref()
-            .and_then(|turns| turns.iter().find(|turn| turn.turn_id == request.turn_id));
-
-        if let Some(turn) = turn.filter(|turn| turn.status != TurnStatus::InProgress) {
-            let persisted_result = persisted_turn_settlement_result(turn)?;
-            if let Some(cached_result) = session_manager
-                .turn_settlement_result(&request.session_id, &request.turn_id)
-                .filter(|cached| cached.status == persisted_result.status)
-            {
-                return Ok(cached_result);
-            }
-            return Ok(persisted_result);
-        }
-        if persisted_turns.is_none() && turn_is_loaded {
-            if let Some(cached_result) =
-                session_manager.turn_settlement_result(&request.session_id, &request.turn_id)
-            {
-                return Ok(cached_result);
-            }
-        }
-        if let Some(error) = wait_error {
-            return Err(error);
-        }
-
-        Err(PortError::new(
-            PortErrorKind::OutcomeUnknown,
-            format!(
-                "Authoritative turn result is unavailable: session_id={}, turn_id={}",
-                request.session_id, request.turn_id
-            ),
-        ))
+        wait_for_coordinated_turn(&self.coordinator, request).await
     }
+}
+
+pub(crate) async fn wait_for_coordinated_turn(
+    coordinator: &ConversationCoordinator,
+    request: AgentTurnSettlementRequest,
+) -> PortResult<AgentTurnSettlementResult> {
+    if request.wait_timeout_ms == 0 {
+        return Err(PortError::new(
+            PortErrorKind::InvalidRequest,
+            "turn settlement timeout must be greater than zero",
+        ));
+    }
+    let wait_error = coordinator
+        .wait_for_turn_settlement(
+            &request.session_id,
+            &request.turn_id,
+            Duration::from_millis(request.wait_timeout_ms),
+        )
+        .await
+        .err()
+        .map(runtime_port_error);
+    if let Some(error) = wait_error
+        .as_ref()
+        .filter(|error| error.kind != PortErrorKind::OutcomeUnknown)
+    {
+        return Err(error.clone());
+    }
+
+    let session_manager = coordinator.get_session_manager();
+    let _mutation = session_manager
+        .acquire_session_mutation(&request.session_id)
+        .await
+        .map_err(runtime_port_error)?;
+    let turn_is_loaded = session_manager
+        .get_session(&request.session_id)
+        .is_some_and(|session| {
+            session
+                .dialog_turn_ids
+                .iter()
+                .any(|turn_id| turn_id == &request.turn_id)
+        });
+    let persisted_turns = session_manager
+        .load_persisted_transcript_turns_locked(&request.session_id)
+        .await
+        .map_err(runtime_port_error)?;
+    let turn = persisted_turns
+        .as_deref()
+        .and_then(|turns| turns.iter().find(|turn| turn.turn_id == request.turn_id));
+
+    if let Some(turn) = turn.filter(|turn| turn.status != TurnStatus::InProgress) {
+        let persisted_result = persisted_turn_settlement_result(turn)?;
+        if let Some(cached_result) = session_manager
+            .turn_settlement_result(&request.session_id, &request.turn_id)
+            .filter(|cached| cached.status == persisted_result.status)
+        {
+            return Ok(cached_result);
+        }
+        return Ok(persisted_result);
+    }
+    if persisted_turns.is_none() && turn_is_loaded {
+        if let Some(cached_result) =
+            session_manager.turn_settlement_result(&request.session_id, &request.turn_id)
+        {
+            return Ok(cached_result);
+        }
+    }
+    if let Some(error) = wait_error {
+        return Err(error);
+    }
+
+    Err(PortError::new(
+        PortErrorKind::OutcomeUnknown,
+        format!(
+            "Authoritative turn result is unavailable: session_id={}, turn_id={}",
+            request.session_id, request.turn_id
+        ),
+    ))
 }
 
 fn persisted_turn_settlement_result(

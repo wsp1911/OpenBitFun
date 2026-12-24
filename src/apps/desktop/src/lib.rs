@@ -1062,7 +1062,7 @@ backend_commands![
     notify_cron_host_ready,
     // routines (wave 4)
     api::cron_api::validate_cron_job_draft,
-    api::device_agent_api::device_agent_control,
+    api::device_superagent_api::device_superagent_control,
     api::cron_api::preview_cron_occurrences,
     api::config_api::canonicalize_agent_profile_configs,
     api::terminal_api::terminal_get_shells,

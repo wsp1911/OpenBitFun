@@ -4,7 +4,7 @@
   "title": "OpenBitFun Playbook",
   "origin": "https://playbook.openbitfun.com",
   "source": "src/shared/interactive-capabilities/catalog.json",
-  "digest": "651b1632989f1ee72ce2f4354c87b3b598397860d22d56728ad35204d2667252",
+  "digest": "bd2c60c791558686acdc66ae38cf6784b6d7fa73d52561e97a947a905a28d71a",
   "ownerDigest": "6b7e3ff34a3a8e35c5a10892053f247752d02963e535699ea4d58954aa500e0a",
   "searchAcceptance": [
     {
@@ -1557,7 +1557,7 @@
       "id": "feature.agents:query",
       "capabilityId": "feature.agents",
       "itemIds": [
-        "device-agent",
+        "device-superagent",
         "browse-agents",
         "custom-agent-create",
         "custom-agent-manage",
@@ -1991,10 +1991,10 @@
       }
     },
     {
-      "id": "feature.agents:open:device-agent",
+      "id": "feature.agents:open:device-superagent",
       "capabilityId": "feature.agents",
       "itemIds": [
-        "device-agent"
+        "device-superagent"
       ],
       "kind": "open",
       "risk": "ui",
@@ -27261,7 +27261,7 @@
       ],
       "items": [
         {
-          "id": "device-agent",
+          "id": "device-superagent",
           "titleZh": "管理设备上的 SuperAgent",
           "titleEn": "Manage a device SuperAgent",
           "control": {

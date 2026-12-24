@@ -2,8 +2,8 @@
 members = [
     "src/apps/cli",
     "src/apps/sdk-host",
-    "src/apps/project-agent",
-    "src/crates/interfaces/device-agent",
+    "src/apps/device-superagent",
+    "src/crates/interfaces/device-superagent",
     "src/apps/desktop",
     "src/apps/server",
     "src/apps/relay-server",
@@ -106,12 +106,12 @@ undocumented_unsafe_blocks = "warn"
 
 # Shared dependency versions to keep all crates aligned
 [workspace.dependencies]
-threadport = { git = "https://github.com/wsp1911/threadport", rev = "fb232cf20df54dad94dd9a7b33ecc0cf5a61962e" }
-threadport-sqlite = { git = "https://github.com/wsp1911/threadport", rev = "fb232cf20df54dad94dd9a7b33ecc0cf5a61962e" }
-threadport-webhooks = { git = "https://github.com/wsp1911/threadport", rev = "fb232cf20df54dad94dd9a7b33ecc0cf5a61962e" }
+threadport = { git = "https://github.com/wsp1911/threadport", rev = "cfd36f44e50443454b9053172bafdcfd424b9ee2" }
+threadport-sqlite = { git = "https://github.com/wsp1911/threadport", rev = "cfd36f44e50443454b9053172bafdcfd424b9ee2" }
+threadport-webhooks = { git = "https://github.com/wsp1911/threadport", rev = "cfd36f44e50443454b9053172bafdcfd424b9ee2" }
 cbc = "0.1"
-superagent-engine = { git = "https://github.com/wsp1911/superagent-engine", rev = "054979d516c791c13ed8e45b159b8d9c3db52bef" }
-superagent-sqlite = { git = "https://github.com/wsp1911/superagent-engine", rev = "054979d516c791c13ed8e45b159b8d9c3db52bef" }
+superagent-engine = { git = "https://github.com/wsp1911/superagent-engine", rev = "a7a5a07275bf4da7ac767a40bbfce8a7d5b8f39d" }
+superagent-sqlite = { git = "https://github.com/wsp1911/superagent-engine", rev = "a7a5a07275bf4da7ac767a40bbfce8a7d5b8f39d" }
 obf-agent-core = { path = "third_party/agent-sdk/src/crates/core", default-features = false }
 obf-agent-providers = { path = "third_party/agent-sdk/src/crates/providers", default-features = false }
 obf-agent-runtime = { path = "third_party/agent-sdk/src/crates/runtime", default-features = false }

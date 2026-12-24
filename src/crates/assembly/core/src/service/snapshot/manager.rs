@@ -1278,7 +1278,16 @@ impl WrappedTool {
             return Ok(None);
         }
         let workspace_fs = context.file_system_for_path(&resolved)?;
-        let runtime_context = context.ensure_current_workspace_runtime().await?;
+        // Session storage is shared with the project, but edits, history and
+        // rollback belong to the executing worktree (see open_snapshot_history_for_workspace).
+        let runtime_context = if binding.is_remote() {
+            context.ensure_current_workspace_runtime().await?
+        } else {
+            get_workspace_runtime_service_arc()
+                .ensure_local_workspace_runtime(binding.root_path())
+                .await?
+                .context
+        };
         let snapshot_manager = get_or_create_snapshot_manager_with_workspace(
             binding.workspace_id.as_deref().ok_or_else(|| {
                 crate::OpenBitFunError::service("Workspace ID is required for snapshot tracking")

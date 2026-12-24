@@ -1224,7 +1224,7 @@ impl WorktreeService {
     }
 
     /// Inspect an existing receipt without creating a tree or reacquiring a released claim.
-    #[cfg(feature = "project-agent")]
+    #[cfg(feature = "superagent")]
     pub(crate) async fn inspect_claim(
         project: &Path,
         request: &str,

@@ -276,6 +276,18 @@ pub async fn submit_user_message_with_runtime(
             .await
             .map_err(|error| PortError::new(PortErrorKind::NotFound, error.to_string()))?;
     }
+    // Steering yields the active turn. A leased assignment must instead get
+    // to finish its report before a separate human conversation starts.
+    #[cfg(feature = "superagent")]
+    let explicit_policy = if scheduler
+        .session_manager
+        .get_session(session_id)
+        .is_some_and(|s| s.created_by.as_deref() == Some(crate::superagent::CREATOR))
+    {
+        Some(ChatInputSendDuringTurn::Queue)
+    } else {
+        explicit_policy
+    };
     // An explicit per-message choice (the composer's "Steer" / "Queue" button)
     // wins over the stored default.
     let policy = match explicit_policy {

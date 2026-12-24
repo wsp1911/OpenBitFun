@@ -1,4 +1,4 @@
-import { managedRow, managedTarget, selectManaged } from "./managedSessions";
+import { directConversation, managedRow, managedTarget, selectManaged, usesManagedTranscript } from "./managedSessions";
 import { applySteeringReceipt, dismissSteeringBubble, reconcileSteeringBubbles, showSteeringBubble } from "./steeringBubbles";
 import { midTurnSendPolicy } from "./sendPolicyStore";
 import { beginExternalContinuation, externalSubmissionId, notifyExternalSessionPreferencesChanged, primaryExternalHistory } from "./externalSessionHistory";
@@ -719,15 +719,14 @@ export function sessionSummaryOnDevice(sessionId: string | null, deviceId: strin
   if (!sessionId) return null;
   const effectiveDevice = fleetActive() ? deviceId : "";
   const managed = managedRow(effectiveDevice, sessionId);
-  if (managed) return { sessionId, sessionName: managed.title, workspaceId: managed.workspaceId, deviceId: effectiveDevice };
   const first = sessionRowsById().get(sessionId);
   const listed = first && fleetActive() && (first.deviceId ?? deviceContext()) !== deviceId
     ? sessions().find(row => row.sessionId === sessionId && (row.deviceId ?? deviceContext()) === deviceId)
     : first;
-  const row = listed
+  const row: SessionSummary | null = listed
     ?? reviewSessionHeaders()[`${deviceId}/${sessionId}`]
     ?? workspaceSessionSummaryCacheFor(backendConnection())()[`${effectiveDevice}/${sessionId}`]
-    ?? null;
+    ?? (managed ? { sessionId, sessionName: managed.title, workspaceId: managed.workspaceId, deviceId: effectiveDevice } : null);
   const bound = sessionAgentTypes()[sessionKey(sessionId, effectiveDevice)];
   return row && bound && isAcpAgentType(bound) && bound !== row.agentType ? { ...row, agentType: bound } : row;
 }
@@ -771,10 +770,12 @@ export function deviceOfSession(sessionId: string | null | undefined): string {
   return (sessionId ? fleetSessionOwner(sessionId) : null) ?? deviceContext();
 }
 
-function setActiveSession(sessionId: string | null, deviceId?: string): void {
+function setActiveSession(sessionId: string | null, deviceId?: string, transfer?: SplitPaneTransferEvent): void {
   const device = sessionId ? (deviceId ?? deviceOfSession(sessionId)) : "";
   if (sessionId !== activeSessionId() || device !== activeSessionDevice()) {
-    primaryExternalHistory.clear();
+    // A split swap moves the outgoing source into the other pane in this
+    // same batch. Keep its history until swapExternalHistory takes it.
+    if (transfer?.kind !== "swap") primaryExternalHistory.clear();
     const row = sessionId ? managedRow(device, sessionId) : undefined;
     if (row || managedTarget()) selectManaged(row ? { target: device, row } : null);
   }
@@ -1882,7 +1883,7 @@ export function selectSession(
   });
   // A session just returned by `create_session` has zero turns, no unread
   // completion receipt, and no pending interaction mailbox to hydrate.
-  if (freshlyCreated || managedTarget()) return;
+  if (freshlyCreated || usesManagedTranscript()) return;
   // Opening a session is what makes it read; automatic workspace-load selection
   // only marks read when the user is actively viewing the Sessions scene in a
   // focused window (never while on mobile's list, another scene, or unfocused).
@@ -2067,7 +2068,7 @@ export function replacePrimaryPaneFromTransfer(
       sessionTotal.set(0);
     }
 
-    setActiveSession(incoming.sessionId, nextDevice);
+    setActiveSession(incoming.sessionId, nextDevice, transfer);
     primaryTranscriptWindow.restore({
       turns: incoming.turns,
       turnsLoading: incoming.turnsLoading,
@@ -2203,7 +2204,7 @@ export async function loadTurns(
   sessionId: string,
   options?: { silent?: boolean; refreshExternalHistory?: boolean; workspaceId?: string; onCommit?: (loaded: TranscriptTurnView[]) => void },
 ): Promise<TranscriptTurnView[] | null> {
-  if (managedTarget()?.row.sessionId === sessionId) return null;
+  if (usesManagedTranscript() && managedTarget()?.row.sessionId === sessionId) return null;
   return primaryTranscriptWindow.loadTail(sessionId, options);
 }
 
@@ -2480,7 +2481,12 @@ export async function submitSessionTurn(
   const sessionId = slot.getSessionId();
   const origin = slot.getSessionKey();
   const device = slot.getDeviceId();
-  if (sessionId && managedRow(device, sessionId)) throw new Error(tr("deviceAgent.managedOnly"));
+  const managed = sessionId ? managedRow(device, sessionId) : undefined;
+  if (managed) {
+    if (!directConversation(managed)) throw new Error(tr("deviceSuperAgent.managedOnly"));
+    if (!managed.canSend) throw new Error(tr("deviceSuperAgent.readOnly"));
+    sendDuringTurn = "queue";
+  }
   const route = fleetActive() && device ? { target: device } : undefined;
   const target = slot.captureDraft();
   const draft = target.read();
@@ -2527,7 +2533,11 @@ export async function submitSessionTurn(
     deviceId: device,
     workspace: slot.getWorkspaceRecord(),
   });
-  if (slot.allowMiniAppIntercept && !source && !handoff && !options?.bypassMiniAppHook && !external && miniAppSendInterceptor) {
+  if (managed && (handoff || external?.execution)) {
+    slot.setTurnError(tr("deviceSuperAgent.fixedRole"));
+    return null;
+  }
+  if (!managed && slot.allowMiniAppIntercept && !source && !handoff && !options?.bypassMiniAppHook && !external && miniAppSendInterceptor) {
     const restoreForIntercept = stageComposerChange(target, {
       ...(fromComposer ? { text: "", references: [] } : {}),
       ...(!usesExplicitAttachments && draft.images.length ? { images: [] } : {}),
@@ -2859,6 +2869,8 @@ export function beginTranscriptMetadataRead(key: string): (view: SessionTranscri
 export function agentTypeOf(sessionId: string | null, deviceId?: string): string {
   if (!sessionId) return chosenAgentType();
   const device = deviceId ?? deviceOfSession(sessionId);
+  const managed = managedRow(device, sessionId);
+  if (managed?.directAgent) return managed.directAgent;
   const bound = sessionAgentTypes()[sessionKey(sessionId, device)];
   if (bound) return bound;
   const fleetRow = fleetSessionRow(device, sessionId);

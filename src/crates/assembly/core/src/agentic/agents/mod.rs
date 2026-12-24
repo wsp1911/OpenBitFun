@@ -14,6 +14,8 @@ use async_trait::async_trait;
 pub use definitions::custom::{CustomMode, CustomSubagent, CustomSubagentKind};
 #[cfg(feature = "external-sources")]
 pub(crate) use definitions::external::ExternalProvidedAgent;
+#[cfg(feature = "superagent")]
+pub(crate) use definitions::hidden::superagent;
 pub use definitions::hidden::{
     CodeReviewAgent, DeepReviewAgent, OpenBitFunAgent, PersonalWhiteboardAgent,
 };

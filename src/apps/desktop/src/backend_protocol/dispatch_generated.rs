@@ -169,8 +169,8 @@ pub const NATIVE_COMMANDS: &[(&str, NativeCommandSupport)] = &[
     ("desktop_card_set_checklist_item", NativeCommandSupport::Native),
     ("desktop_card_set_visible", NativeCommandSupport::Native),
     ("desktop_external_control", NativeCommandSupport::Native),
-    ("device_agent_control", NativeCommandSupport::Native),
     ("device_records_overview", NativeCommandSupport::Native),
+    ("device_superagent_control", NativeCommandSupport::Native),
     ("dispatch_answer", NativeCommandSupport::Native),
     ("dispatch_append", NativeCommandSupport::Native),
     ("dispatch_cancel", NativeCommandSupport::Native),
@@ -934,8 +934,8 @@ pub(super) fn dispatch<'a>(
         "desktop_card_set_checklist_item" => command_desktop_card_set_checklist_item(host, args),
         "desktop_card_set_visible" => command_desktop_card_set_visible(host, args),
         "desktop_external_control" => command_desktop_external_control(host, args),
-        "device_agent_control" => command_device_agent_control(host, args),
         "device_records_overview" => command_device_records_overview(host, args),
+        "device_superagent_control" => command_device_superagent_control(host, args),
         "dispatch_answer" => command_dispatch_answer(host, args),
         "dispatch_append" => command_dispatch_append(host, args),
         "dispatch_cancel" => command_dispatch_cancel(host, args),
@@ -2975,21 +2975,21 @@ fn command_desktop_external_control(host: &Arc<NativeHost>, args: Value) -> Disp
 }
 
 #[inline(never)]
-fn command_device_agent_control(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+fn command_device_records_overview(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
     Box::pin(async move {
-        let result = crate::api::device_agent_api::device_agent_control(
-            arg(&args, "request", "device_agent_control")?,
+        let result = crate::api::account_records_api::device_records_overview(
+            host.command_state("device_records_overview")?,
+            arg(&args, "request", "device_records_overview")?,
         ).await;
         CommandResponse(result).finish()
     })
 }
 
 #[inline(never)]
-fn command_device_records_overview(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
+fn command_device_superagent_control(host: &Arc<NativeHost>, args: Value) -> DispatchFuture<'_> {
     Box::pin(async move {
-        let result = crate::api::account_records_api::device_records_overview(
-            host.command_state("device_records_overview")?,
-            arg(&args, "request", "device_records_overview")?,
+        let result = crate::api::device_superagent_api::device_superagent_control(
+            arg(&args, "request", "device_superagent_control")?,
         ).await;
         CommandResponse(result).finish()
     })

@@ -94,6 +94,14 @@ const CATALOG_PROMPT_SOURCES: &[(&str, &[u8])] = &[
         include_bytes!("../prompts/agents/standard_mode.md"),
     ),
     (
+        "superagent_main",
+        include_bytes!("../prompts/agents/superagent_main.md"),
+    ),
+    (
+        "superagent_worker",
+        include_bytes!("../prompts/agents/superagent_worker.md"),
+    ),
+    (
         "swarm_planner_agent",
         include_bytes!("../prompts/agents/swarm_planner_agent.md"),
     ),
@@ -112,10 +120,25 @@ const CATALOG_PROMPT_SOURCES: &[(&str, &[u8])] = &[
 ];
 
 fn generated_rust_source_bytes(source: &[u8]) -> Vec<u8> {
-    std::str::from_utf8(source)
-        .expect("built-in Agent prompts must be UTF-8")
-        .replace("\r\n", "\n")
-        .into_bytes()
+    let mut text = std::str::from_utf8(source).unwrap().to_owned();
+    macro_rules! expand {
+        ($($name:literal),*) => {
+            $(text = text.replace(
+                concat!("{{include ", $name, "}}"),
+                include_str!(concat!("../prompts/fragments/", $name, ".md")).trim_end(),
+            );)*
+        };
+    }
+    expand!(
+        "superagent/shared",
+        "superagent/communication",
+        "superagent/dispatch",
+        "superagent/handoff",
+        "superagent/scope",
+        "superagent/delivery",
+        "superagent/work"
+    );
+    text.replace("\r\n", "\n").into_bytes()
 }
 
 #[test]
@@ -463,4 +486,24 @@ fn primary_mode_prompts_reply_briefly_in_plain_text_before_starting_work() {
             "{name} should instruct a brief plain-text reply before starting work"
         );
     }
+}
+
+#[test]
+fn device_roles_share_communication_and_keep_coding_in_the_worker() {
+    let main = agent_prompt("superagent_main").unwrap();
+    let worker = agent_prompt("superagent_worker").unwrap();
+    for role in [main, worker] {
+        assert_eq!(role.matches("{LANGUAGE_PREFERENCE}").count(), 1);
+        assert!(role.contains("sender's language"));
+        assert!(!role.contains("OpenBitFunControl"));
+        assert!(!role.contains("{{include "));
+    }
+    assert!(worker.contains("Match the surrounding codebase"));
+    assert!(worker.contains("Delegate via `AgentSpawn`"));
+    assert!(worker.contains("Batch independent tool calls"));
+    assert!(!main.contains("AgentSpawn"));
+    assert!(main.contains("short title"));
+    assert!(worker.contains("original inputs"));
+    assert!(worker.contains("verified_pr"));
+    assert!(!worker.contains("OrchestratorDecide"));
 }

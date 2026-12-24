@@ -1,5 +1,5 @@
-// Device-owned sessions share the chat renderer but only their instance can
-// execute a turn. Never let an observation fall through to ordinary hydration.
+// Native sessions use the standard composer. Older peers, standalone sessions
+// and a second host reading over IPC expose a separate control surface.
 import { batch, cleanup, signal } from "nsh";
 import { backendConnection, invokeCommand } from "./bridge";
 import type { TranscriptTurnView } from "./api";
@@ -8,7 +8,7 @@ import { localizeHostError, tr } from "./i18n";
 export type ManagedRow = {
   sessionId: string; instance: string; workspaceId: string; workspace: string;
   title: string; ticket?: number; generation?: number; current: boolean;
-  running: boolean; online: boolean; phase?: string;
+  directAgent?: string; product?: boolean; proxy?: boolean; running: boolean; online: boolean; phase?: string;
   canSend: boolean; canAnswer: boolean; revision: number;
 };
 type ManagedPage = {
@@ -33,7 +33,7 @@ let epoch = 0;
 let readError = "";
 
 function request<T>(target: string, args: Record<string, unknown>) {
-  return invokeCommand<T>("device_agent_control", args, { target: target || undefined, requireFleet: !!target });
+  return invokeCommand<T>("device_superagent_control", args, { target: target || undefined, requireFleet: !!target });
 }
 export function managedRows(target: string): ManagedRow[] {
   const data = directories();
@@ -41,6 +41,9 @@ export function managedRows(target: string): ManagedRow[] {
 }
 export function managedRow(target: string, id: string) {
   return managedRows(target).find(r => r.sessionId === id);
+}
+export function directConversation(row?: ManagedRow) {
+  return Boolean(row?.product && row.directAgent && !row.proxy);
 }
 export function refreshManaged(target: string): Promise<Directory> {
   const connection = backendConnection();
@@ -55,7 +58,7 @@ export function refreshManaged(target: string): Promise<Directory> {
   if (ongoing) return ongoing;
   const reading = request<Directory>(target, { action: "session_catalog" }).then(result => {
     if (connection !== backendConnection() || result?.version !== 1 || !Array.isArray(result.rows)) {
-      throw new Error(tr("deviceAgent.unsupported"));
+      throw new Error(tr("deviceSuperAgent.unsupported"));
     }
     directories.update(all => ({ ...all, [target]: result }));
     return result;
@@ -76,6 +79,14 @@ export function selectManaged(next: Target | null) {
     managedDraft.set("");
   });
 }
+export function managedCurrentRow() {
+  const selected = managedTarget();
+  return selected && !usesManagedTranscript() ? managedRow(selected.target, selected.row.sessionId) : managedPage()?.row;
+}
+export function usesManagedTranscript() {
+  const selected = managedTarget();
+  return !!selected && (!selected.row.product || !!selected.row.proxy);
+}
 export function observeManaged(selected: Target) {
   const current = epoch;
   const connection = backendConnection();
@@ -92,10 +103,10 @@ export function observeManaged(selected: Target) {
       });
       if (!valid()) return;
       if (next) {
-        if (next.row?.sessionId !== selected.row.sessionId) throw new Error(tr("deviceAgent.unsupported"));
+        if (next.row?.sessionId !== selected.row.sessionId) throw new Error(tr("deviceSuperAgent.unsupported"));
         const previous = managedPage();
         if ("tail" in next) {
-          if (!previous || previous.turns.at(-1)?.turnId !== next.tail.turnId) throw new Error(tr("deviceAgent.unavailable"));
+          if (!previous || previous.turns.at(-1)?.turnId !== next.tail.turnId) throw new Error(tr("deviceSuperAgent.unavailable"));
           managedPage.set({ row: next.row, cursor: next.cursor, permissions: next.permissions,
             earlier: previous.earlier, turns: [...previous.turns.slice(0, -1), next.tail] });
         } else {
@@ -144,8 +155,8 @@ export async function earlierManaged() {
 }
 export async function managedAction(approval?: { id: string; approve: boolean }) {
   const selected = managedTarget();
-  const page = managedPage();
-  if (!selected || !page || managedBusy()) return;
+  const row = managedCurrentRow();
+  if (!selected || !row || managedBusy() || (!usesManagedTranscript() && approval)) return;
   const current = epoch;
   const text = managedDraft();
   managedBusy.set(true);
@@ -154,14 +165,15 @@ export async function managedAction(approval?: { id: string; approve: boolean })
     await request(selected.target, {
       instance: selected.row.instance,
       ...(approval ? { action: "permit", ...approval } : {
-        action: "session_input", session: selected.row.sessionId, text,
+        action: row.directAgent ? "session_chat" : "session_input", session: selected.row.sessionId, text,
         id: globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`,
-        revision: page.row.canAnswer ? page.row.revision : undefined,
+        revision: !row.directAgent && row.canAnswer ? row.revision : undefined,
       }),
     });
     if (current !== epoch) return;
     if (!approval && text === managedDraft()) managedDraft.set("");
-    managedRefresh.update(n => n + 1);
+    if (!usesManagedTranscript()) await refreshManaged(selected.target);
+    else managedRefresh.update(n => n + 1);
   } catch (e) {
     if (current === epoch) managedError.set(localizeHostError(String(e)));
   } finally {

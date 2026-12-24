@@ -158,7 +158,7 @@ pub async fn start_native_backend(host: Arc<NativeHost>) -> Result<BackendServic
     crate::api::account_settings_sync_api::start(settings_sync_handle);
     crate::external_control::restore(service.host_handle()).await;
     crate::backend_protocol::start_automatic_updates(service.host());
-    openbitfun_device_agent::boot();
+    openbitfun_device_superagent_host::boot();
     Ok(service)
 }
 
@@ -166,7 +166,7 @@ pub async fn start_native_backend(host: Arc<NativeHost>) -> Result<BackendServic
 /// forwards and connections, mesh/OBP, plugin host, search daemons and child
 /// processes, marks a clean exit and closes the event stream.
 pub async fn shutdown_native_backend(service: &BackendService, reason: &'static str) {
-    openbitfun_device_agent::shutdown().await;
+    openbitfun_device_superagent_host::shutdown().await;
     crate::api::html_preview_api::release_all_previews();
     // Keep the admission gate closed until the fleet and OBP listeners stop.
     let _desktop = crate::api::remote_desktop_api::stop_desktop_sessions(false).await;

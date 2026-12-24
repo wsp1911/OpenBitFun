@@ -564,7 +564,8 @@ function WorkspaceBranch(props: { node: DeviceTreeNode; workspace: TreeWorkspace
   const childIndent = () => props.indent;
   const host = () => remoteWorkspaceHost(props.workspace);
   const managed = () => selectedSource() ? [] : managedRows(fleetActive() ? props.node.deviceId : "")
-    .filter(row => row.workspaceId === props.workspace.workspaceId);
+    .filter(row => row.workspaceId === props.workspace.workspaceId &&
+      !(row.product && rows().some(item => item.sessionId === row.sessionId)));
   const hasBranchBody = () =>
     managed().length > 0 ||
     (externalHistorySupported() && discovery() !== "idle") ||

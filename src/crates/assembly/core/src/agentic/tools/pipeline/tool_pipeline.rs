@@ -2177,6 +2177,14 @@ impl ToolPipeline {
             Some(detail.spec_fingerprint)
         };
         validate_tool_execution_admission(request, fingerprint).await?;
+        #[cfg(feature = "superagent")]
+        crate::superagent::preflight_tool(
+            &task.context.session_id,
+            &task.context.dialog_turn_id,
+            &task.context.agent_type,
+            name,
+        )
+        .map_err(ToolExecutionAdmissionRejection::RuntimeRestriction)?;
         Ok(tool)
     }
 
@@ -3448,6 +3456,14 @@ impl ToolPipeline {
             ));
         }
 
+        // Permission prompts and retries can outlive the original grant.
+        #[cfg(feature = "superagent")]
+        crate::superagent::check_tool(
+            &task.context.session_id,
+            &task.context.dialog_turn_id,
+            &task.context.agent_type,
+            &task.invocation.effective_tool_name,
+        )?;
         let tool_context = self.build_tool_use_context(task, cancellation_token);
 
         let execution_future = async {

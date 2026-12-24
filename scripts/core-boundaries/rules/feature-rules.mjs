@@ -165,13 +165,13 @@ export const optionalDependencyFeatureOwnerRules = [
   },
   {
     crateName: 'core',
-    reviewedAggregateFeatures: ['project-agent'],
+    reviewedAggregateFeatures: ['superagent'],
     reason:
       'openbitfun-core product/runtime optional dependencies must stay owned by explicit feature gates',
     dependencies: [
-      { depName: 'superagent-engine', ownerFeatures: ['project-agent'] },
-      { depName: 'superagent-sqlite', ownerFeatures: ['project-agent'] },
-      { depName: 'schemars', ownerFeatures: ['project-agent'] },
+      { depName: 'superagent-engine', ownerFeatures: ['superagent'] },
+      { depName: 'superagent-sqlite', ownerFeatures: ['superagent'] },
+      { depName: 'schemars', ownerFeatures: ['superagent'] },
       { depName: 'axum', ownerFeatures: ['mcp-runtime'] },
       { depName: 'base64', ownerFeatures: ['agent-runtime', 'dispatch-store', 'ssh-remote'] },
       { depName: 'htmd', ownerFeatures: ['agent-runtime'] },
@@ -484,7 +484,7 @@ export const capabilityContractDependencyRules = [
           capabilityForwarder('web-tools', 'web-search-port'),
         ],
         [],
-        ['external-sources', 'mcp-runtime', 'opencode-plugin-host', 'project-agent', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-browser-web', 'tools-mcp'],
+        ['external-sources', 'mcp-runtime', 'opencode-plugin-host', 'superagent', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-browser-web', 'tools-mcp'],
       )],
       ['openbitfun-desktop', capabilityConsumer([
         capabilityEdge(['agent-api', 'permission', 'workspace-ports']),
@@ -595,7 +595,7 @@ export const capabilityContractDependencyRules = [
           'opencode-plugin-host',
           'plugin-runtime',
           'product-search',
-          'project-agent',
+          'superagent',
           'product-full',
           'ptc-runtime',
           'remote-connect',
@@ -712,7 +712,7 @@ export const capabilityContractDependencyRules = [
           capabilityForwarder('ai-adapter-runtime', 'account-routing'),
         ],
         ['agent-runtime', 'ai-adapter-runtime'],
-        ['external-sources', 'function-agents', 'model-catalog', 'mcp-runtime', 'opencode-plugin-host', 'plugin-runtime', 'product-search', 'project-agent', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-mcp', 'tools-image-generation'],
+        ['external-sources', 'function-agents', 'model-catalog', 'mcp-runtime', 'opencode-plugin-host', 'plugin-runtime', 'product-search', 'superagent', 'product-full', 'ptc-runtime', 'remote-connect', 'tools-mcp', 'tools-image-generation'],
       )],
       ['openbitfun-desktop', capabilityConsumer([
         capabilityEdge(['agent-runtime']),
@@ -1481,7 +1481,7 @@ export const coreClosedFeatureProfileRules = [
   },
   {
     manifestPath: 'src/crates/assembly/core/Cargo.toml',
-    featureName: 'project-agent',
+    featureName: 'superagent',
     requiredFeatureRefs: [
       'agent-runtime',
       'git',
@@ -1498,7 +1498,7 @@ export const coreClosedFeatureProfileRules = [
       'terminal', 'workspace-runtime', 'product-capabilities', 'runtime-services',
       'tool-packs', 'tools-basic', 'tools-agent-control', 'workspace-search', 'scheduled-jobs',
     ],
-    reason: 'project-agent must use the embedded role runtime and managed worktrees only',
+    reason: 'superagent must use the embedded role runtime and managed worktrees only',
   },
   {
     manifestPath: 'src/crates/services/services-core/Cargo.toml',

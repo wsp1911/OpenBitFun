@@ -211,7 +211,7 @@ product-full = [
 # records out of the developer's real user data directory. Enable only from
 # `[dev-dependencies]`; it is not part of any product assembly.
 test-support = []
-project-agent = [
+superagent = [
     "agent-runtime",
     "git",
     "openbitfun-agent/in-process",

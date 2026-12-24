@@ -277,8 +277,9 @@ pub(super) const OPERATIONS: &[OperationDefinition] = &[
     op("desktop_card_set_checklist_item",                            Agnostic,    Proxied,          CLI_NO_DESKTOP_CARDS),
     op("desktop_card_set_visible",                                   Agnostic,    Proxied,          CLI_NO_DESKTOP_CARDS),
     op("desktop_external_control",                                   Agnostic,    ControllerLocal,  REFUSED),
-    op("device_agent_control",                                       Agnostic,    Proxied,          HANDLED),
+    retired("device_agent_control"), // Replaced by device_superagent_control.
     op("device_records_overview",                                    Agnostic,    Proxied,          HANDLED),
+    op("device_superagent_control",                                  Agnostic,    Proxied,          HANDLED),
     op("dispatch_answer",                                            Agnostic,    ControllerLocal,  REFUSED),
     op("dispatch_append",                                            Agnostic,    ControllerLocal,  REFUSED),
     op("dispatch_cancel",                                            Agnostic,    ControllerLocal,  REFUSED),
