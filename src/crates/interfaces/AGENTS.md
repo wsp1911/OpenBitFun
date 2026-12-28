@@ -15,7 +15,7 @@ product behavior. UI apps and delivery hosts remain under `src/apps`,
 | `app-server-protocol` | Behavior-light App Server methods, wire DTOs, errors, events, and protocol roles | [AGENTS.md](app-server/AGENTS.md) |
 | `app-server-client` | Transport-agnostic typed App Server client and event distribution | [AGENTS.md](app-server/AGENTS.md) |
 | `app-server` | Production App Server handler registration, lifecycle, and owner-to-wire adapters | [AGENTS.md](app-server/AGENTS.md) |
-| `device-agent` | Device SuperAgent host shared by the desktop, CLI daemon and standalone webhook listener | [README](../../apps/project-agent/README.md) |
+| `device-superagent` (`openbitfun-device-superagent-host`) | Device SuperAgent host shared by the desktop, CLI daemon and standalone webhook listener | [README](../../apps/device-superagent/README.md) |
 | `sdk-host` | Versioned local Agent SDK Host protocol and connection use cases; process bootstrap and stdio framing remain in `src/apps/sdk-host` | — |
 
 ## Placement Rules

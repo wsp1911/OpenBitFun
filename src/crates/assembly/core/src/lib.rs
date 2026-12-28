@@ -61,8 +61,6 @@ mod product_assembly_tests;
 pub(crate) mod product_domain_runtime;
 #[cfg(feature = "agent-runtime")]
 pub mod product_runtime;
-#[cfg(feature = "project-agent")]
-pub mod project_agent;
 #[cfg(feature = "agent-runtime")]
 pub mod runtime_ownership;
 #[cfg(all(test, feature = "agent-runtime"))]
@@ -70,6 +68,8 @@ mod runtime_ownership_tests;
 pub mod service; // Workspace, Config, FileSystem, Terminal, Git
 #[cfg(feature = "agent-runtime")]
 pub(crate) mod service_agent_runtime;
+#[cfg(feature = "superagent")]
+pub mod superagent;
 pub mod util; // General types, errors, helper functions
 
 /// The typed transcript view every client reads (logic batch 4).

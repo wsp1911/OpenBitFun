@@ -3983,7 +3983,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tower-service",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -4792,7 +4792,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "url",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -5824,7 +5824,7 @@ dependencies = [
  "tokio-tungstenite 0.29.0",
  "tokio-util",
  "urlencoding",
- "webpki-roots",
+ "webpki-roots 1.0.9",
  "windows 0.61.3",
 ]
 
@@ -6302,7 +6302,7 @@ dependencies = [
  "openbitfun-computer-use",
  "openbitfun-core",
  "openbitfun-core-types",
- "openbitfun-device-agent",
+ "openbitfun-device-superagent-host",
  "openbitfun-events",
  "openbitfun-link",
  "openbitfun-obp",
@@ -6563,7 +6563,7 @@ dependencies = [
  "openbitfun-computer-use",
  "openbitfun-core",
  "openbitfun-core-types",
- "openbitfun-device-agent",
+ "openbitfun-device-superagent-host",
  "openbitfun-events",
  "openbitfun-link",
  "openbitfun-miniapp-ipc",
@@ -6600,7 +6600,16 @@ dependencies = [
 ]
 
 [[package]]
-name = "openbitfun-device-agent"
+name = "openbitfun-device-superagent"
+version = "2.0.0"
+dependencies = [
+ "anyhow",
+ "openbitfun-device-superagent-host",
+ "tokio",
+]
+
+[[package]]
+name = "openbitfun-device-superagent-host"
 version = "2.0.0"
 dependencies = [
  "aes 0.8.4",
@@ -6745,7 +6754,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -6885,7 +6894,7 @@ dependencies = [
  "tokio-tungstenite 0.29.0",
  "urlencoding",
  "uuid",
- "webpki-roots",
+ "webpki-roots 1.0.9",
  "x25519-dalek",
 ]
 
@@ -7030,15 +7039,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "openbitfun-project-agent"
-version = "2.0.0"
-dependencies = [
- "anyhow",
- "openbitfun-device-agent",
- "tokio",
-]
-
-[[package]]
 name = "openbitfun-relay-server"
 version = "2.0.0"
 dependencies = [
@@ -7084,7 +7084,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "uuid",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -7249,7 +7249,7 @@ dependencies = [
  "thiserror 2.0.19",
  "tokio",
  "uuid",
- "webpki-roots",
+ "webpki-roots 1.0.9",
  "which",
  "win32job",
  "windows 0.61.3",
@@ -9164,7 +9164,7 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -10877,7 +10877,7 @@ checksum = "13c2bddecc57b384dee18652358fb23172facb8a2c51ccc10d74c157bdea3292"
 [[package]]
 name = "superagent-engine"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/superagent-engine?rev=054979d516c791c13ed8e45b159b8d9c3db52bef#054979d516c791c13ed8e45b159b8d9c3db52bef"
+source = "git+https://github.com/wsp1911/superagent-engine?rev=a7a5a07275bf4da7ac767a40bbfce8a7d5b8f39d#a7a5a07275bf4da7ac767a40bbfce8a7d5b8f39d"
 dependencies = [
  "schemars 1.2.2",
  "serde",
@@ -10888,7 +10888,7 @@ dependencies = [
 [[package]]
 name = "superagent-sqlite"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/superagent-engine?rev=054979d516c791c13ed8e45b159b8d9c3db52bef#054979d516c791c13ed8e45b159b8d9c3db52bef"
+source = "git+https://github.com/wsp1911/superagent-engine?rev=a7a5a07275bf4da7ac767a40bbfce8a7d5b8f39d#a7a5a07275bf4da7ac767a40bbfce8a7d5b8f39d"
 dependencies = [
  "rusqlite",
  "serde_json",
@@ -11180,7 +11180,7 @@ dependencies = [
 [[package]]
 name = "threadport"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/threadport?rev=fb232cf20df54dad94dd9a7b33ecc0cf5a61962e#fb232cf20df54dad94dd9a7b33ecc0cf5a61962e"
+source = "git+https://github.com/wsp1911/threadport?rev=1a5cd641b5a1d37c6bd74cc70821e5f6f6f0807e#1a5cd641b5a1d37c6bd74cc70821e5f6f6f0807e"
 dependencies = [
  "serde",
  "thiserror 2.0.19",
@@ -11189,7 +11189,7 @@ dependencies = [
 [[package]]
 name = "threadport-sqlite"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/threadport?rev=fb232cf20df54dad94dd9a7b33ecc0cf5a61962e#fb232cf20df54dad94dd9a7b33ecc0cf5a61962e"
+source = "git+https://github.com/wsp1911/threadport?rev=1a5cd641b5a1d37c6bd74cc70821e5f6f6f0807e#1a5cd641b5a1d37c6bd74cc70821e5f6f6f0807e"
 dependencies = [
  "rusqlite",
  "serde",
@@ -11202,14 +11202,16 @@ dependencies = [
 [[package]]
 name = "threadport-webhooks"
 version = "0.1.0"
-source = "git+https://github.com/wsp1911/threadport?rev=fb232cf20df54dad94dd9a7b33ecc0cf5a61962e#fb232cf20df54dad94dd9a7b33ecc0cf5a61962e"
+source = "git+https://github.com/wsp1911/threadport?rev=1a5cd641b5a1d37c6bd74cc70821e5f6f6f0807e#1a5cd641b5a1d37c6bd74cc70821e5f6f6f0807e"
 dependencies = [
  "aes 0.8.4",
  "base64 0.22.1",
  "cbc 0.1.2",
  "chrono",
+ "futures-util",
  "hex",
  "hmac 0.12.1",
+ "prost",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -11217,6 +11219,8 @@ dependencies = [
  "subtle",
  "thiserror 2.0.19",
  "threadport",
+ "tokio",
+ "tokio-tungstenite 0.29.0",
 ]
 
 [[package]]
@@ -11423,6 +11427,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tungstenite 0.29.0",
+ "webpki-roots 0.26.11",
 ]
 
 [[package]]
@@ -11471,7 +11476,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-util",
- "webpki-roots",
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]
@@ -12380,6 +12385,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b96554aa2acc8ccdb7e1c9a58a7a68dd5d13bccc69cd124cb09406db612a1c9b"
 dependencies = [
  "rustls-pki-types",
+]
+
+[[package]]
+name = "webpki-roots"
+version = "0.26.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "521bc38abb08001b01866da9f51eb7c5d647a19260e00054a8c7fd5f9e57f7a9"
+dependencies = [
+ "webpki-roots 1.0.9",
 ]
 
 [[package]]

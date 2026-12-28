@@ -1,5 +1,5 @@
 {
-  "digest": "d83247958057772be755a6bd3801e03584dc53d6edc9b7ee7f7916e4061b2cbf",
+  "digest": "a4b24e1d32efbfae2588098a240241296d812a0f97ee51a2aa9a0c494eea8d54",
   "capabilities": [
     {
       "id": "feature.home-search",
@@ -449,7 +449,7 @@
       },
       "items": [
         {
-          "id": "device-agent",
+          "id": "device-superagent",
           "titleZh": "管理设备上的 SuperAgent",
           "titleEn": "Manage a device SuperAgent"
         },

@@ -1,0 +1,15 @@
+[package]
+name = "openbitfun-device-superagent"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+publish = false
+description = "Standalone device SuperAgent with a GitHub and Feishu inbox"
+
+[dependencies]
+openbitfun-device-superagent-host = { path = "../../crates/interfaces/device-superagent" }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+anyhow.workspace = true
+
+[lints]
+workspace = true

@@ -29,7 +29,7 @@ name = "terminal_process_contracts"
 path = "tests/terminal_process_contracts.rs"
 
 [dependencies]
-openbitfun-device-agent = { path = "../../crates/interfaces/device-agent" }
+openbitfun-device-superagent-host = { path = "../../crates/interfaces/device-superagent" }
 semver.workspace = true
 openbitfun-computer-use = { path = "../../crates/services/computer-use" }
 # Internal crates

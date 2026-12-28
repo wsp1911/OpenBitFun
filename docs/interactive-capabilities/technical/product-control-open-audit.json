@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "d83247958057772be755a6bd3801e03584dc53d6edc9b7ee7f7916e4061b2cbf",
+  "catalogDigest": "a4b24e1d32efbfae2588098a240241296d812a0f97ee51a2aa9a0c494eea8d54",
   "count": 153,
   "reasonCounts": {
     "externalAuth": 3,
@@ -301,7 +301,7 @@
     },
     {
       "capabilityId": "feature.agents",
-      "itemId": "device-agent",
+      "itemId": "device-superagent",
       "titleZh": "管理设备上的 SuperAgent",
       "titleEn": "Manage a device SuperAgent",
       "reasonCode": "visualSelection",
@@ -312,7 +312,7 @@
         "actionId": "surface.agents.open"
       },
       "evidence": [
-        "command:device_agent_control"
+        "command:device_superagent_control"
       ]
     },
     {

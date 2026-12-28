@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 fn main() {
     if let Err(error) = generate_agent_prompt_catalog() {
-        eprintln!("Warning: Failed to embed built-in Agent prompts: {error}");
+        panic!("Failed to embed built-in Agent prompts: {error}");
     }
 }
 
@@ -28,6 +28,37 @@ fn generate_agent_prompt_catalog() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
+    // Resolve fixed release content before computing the catalog bytes. Fragments
+    // have no standalone agent key and need no runtime file access.
+    let root = prompt_root.join("fragments");
+    println!("cargo:rerun-if-changed={}", root.display());
+    let mut fragments = HashMap::new();
+    read_prompts_recursive(&root, &root, &mut fragments)?;
+    for (key, template) in &mut prompts {
+        if !template.contains("{{include ") {
+            continue;
+        }
+        let mut expanded = String::new();
+        for line in template.split_inclusive('\n') {
+            if let Some(name) = line
+                .trim_end()
+                .strip_prefix("{{include ")
+                .and_then(|s| s.strip_suffix("}}"))
+            {
+                let part = fragments
+                    .get(name)
+                    .ok_or_else(|| format!("unknown fragment {name} in {key}"))?;
+                expanded.push_str(part.trim_end());
+                expanded.push('\n');
+            } else {
+                expanded.push_str(line);
+            }
+        }
+        if expanded.contains("{{include ") {
+            return Err(format!("invalid or nested fragment in {key}").into());
+        }
+        *template = expanded;
+    }
     let mut prompts: Vec<_> = prompts.into_iter().collect();
     prompts.sort_by(|left, right| left.0.cmp(&right.0));
     write_catalog(&prompts)

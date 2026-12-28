@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
   "generatedFrom": "src/shared/interactive-capabilities/catalog.json",
-  "catalogDigest": "d83247958057772be755a6bd3801e03584dc53d6edc9b7ee7f7916e4061b2cbf",
+  "catalogDigest": "a4b24e1d32efbfae2588098a240241296d812a0f97ee51a2aa9a0c494eea8d54",
   "commandCount": 773,
   "coverage": {
     "commandCount": 773,
@@ -2297,22 +2297,6 @@
       "remoteWorkspacePolicy": "WorkspaceAgnostic"
     },
     {
-      "id": "device_agent_control",
-      "moduleId": "device_agent",
-      "capabilityId": "feature.agents",
-      "capabilityIds": [
-        "feature.agents"
-      ],
-      "documentedItemIds": [
-        "feature.agents:device-agent"
-      ],
-      "visibility": "documented",
-      "rustPath": "api::device_agent_api::device_agent_control",
-      "sourceFile": "src/apps/desktop/src/api/device_agent_api.rs",
-      "signature": "fn device_agent_control( request: DeviceAgentRequest, ) -> Result<serde_json::Value, String>",
-      "remoteWorkspacePolicy": "WorkspaceAgnostic"
-    },
-    {
       "id": "device_records_overview",
       "moduleId": "account_records",
       "capabilityId": "feature.remote-connect",
@@ -2324,6 +2308,22 @@
       "rustPath": "api::account_records_api::device_records_overview",
       "sourceFile": "src/apps/desktop/src/api/account_records_api.rs",
       "signature": "fn device_records_overview( state: State<'_, AppState>, _request: AccountRecordsOverviewRequest, ) -> Result<AccountRecordsOverview, String>",
+      "remoteWorkspacePolicy": "WorkspaceAgnostic"
+    },
+    {
+      "id": "device_superagent_control",
+      "moduleId": "device_superagent",
+      "capabilityId": "feature.agents",
+      "capabilityIds": [
+        "feature.agents"
+      ],
+      "documentedItemIds": [
+        "feature.agents:device-superagent"
+      ],
+      "visibility": "documented",
+      "rustPath": "api::device_superagent_api::device_superagent_control",
+      "sourceFile": "src/apps/desktop/src/api/device_superagent_api.rs",
+      "signature": "fn device_superagent_control( request: DeviceSuperAgentRequest, ) -> Result<serde_json::Value, String>",
       "remoteWorkspacePolicy": "WorkspaceAgnostic"
     },
     {
