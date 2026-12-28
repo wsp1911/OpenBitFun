@@ -10,13 +10,6 @@ use serde_json::{json, Value};
 use threadport_webhooks::github::{self, Account, Api, ApiError, Cursor, Repository, Stream};
 use tokio::sync::RwLock;
 
-#[derive(Clone, Copy, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "snake_case")]
-pub(super) enum Source {
-    Agent,
-    Gh,
-    Token,
-}
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Default)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Mode {
@@ -26,22 +19,14 @@ pub(super) enum Mode {
     Both,
 }
 
-#[derive(Clone, Serialize, Deserialize, Default)]
-#[serde(default, deny_unknown_fields)]
-pub(super) struct Secrets {
-    token: String,
-    webhook_secret: String,
-}
-
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Options {
-    source: Source,
     /// Explicit identity even when the instance has no GitHub inbox.
     #[serde(default)]
     pub identity: bool,
     #[serde(default)]
-    login: String,
+    pub(super) login: String,
     mode: Mode,
     seconds: u64,
     #[serde(default)]
@@ -57,25 +42,12 @@ impl Default for Options {
     fn default() -> Self {
         Self {
             identity: false,
-            source: if agent_path().is_some() {
-                Source::Agent
-            } else {
-                Source::Gh
-            },
             login: String::new(),
             mode: Mode::Poll,
             seconds: 60,
             verified: None,
         }
     }
-}
-pub(super) fn agent_path() -> Option<PathBuf> {
-    let path = dirs::home_dir()?.join(".local/bin").join(if cfg!(windows) {
-        "gh-agent.exe"
-    } else {
-        "gh-agent"
-    });
-    path.is_file().then_some(path)
 }
 pub(super) fn gh_path() -> PathBuf {
     #[cfg(target_os = "macos")]
@@ -96,15 +68,11 @@ fn vault() -> Result<CredentialVault> {
 fn login_key(name: &str) -> String {
     name.trim().trim_start_matches('@').to_ascii_lowercase()
 }
-async fn cli_token(source: Source, login: &str) -> Result<String> {
-    // Only known executables on the owner. A peer cannot nominate an arbitrary path.
-    let program = if source == Source::Agent {
-        agent_path().context("~/.local/bin/gh-agent is unavailable")?
-    } else {
-        gh_path()
-    };
-    let mut cmd = create_tokio_command(program);
-    cmd.args(["auth", "token", "--hostname", "github.com"])
+// Never inherit a shell token or a wrapper's config directory. Both discovery
+// and credential lookup run as the user of the selected device.
+async fn gh(args: &[&str]) -> Result<Vec<u8>> {
+    let mut cmd = create_tokio_command(gh_path());
+    cmd.args(args)
         .env_remove("GH_TOKEN")
         .env_remove("GITHUB_TOKEN")
         .env_remove("GH_CONFIG_DIR")
@@ -112,72 +80,133 @@ async fn cli_token(source: Source, login: &str) -> Result<String> {
         .stdin(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .kill_on_drop(true);
-    #[cfg(target_os = "macos")]
-    if source == Source::Agent {
-        // Finder-launched apps may lack Homebrew in PATH, even when the wrapper uses gh.
-        let mut paths = vec![
-            PathBuf::from("/opt/homebrew/bin"),
-            PathBuf::from("/usr/local/bin"),
-        ];
-        paths.extend(std::env::split_paths(
-            &std::env::var_os("PATH").unwrap_or_default(),
-        ));
-        cmd.env("PATH", std::env::join_paths(paths)?);
-    }
-    if source == Source::Gh && !login.is_empty() {
+    let out = tokio::time::timeout(Duration::from_secs(15), cmd.output())
+        .await
+        .context("GitHub CLI timed out on the target device")?
+        .context("Install GitHub CLI on the target device")?;
+    ensure!(
+        out.status.success(),
+        "Cannot read GitHub CLI accounts. Check gh auth status on the target device"
+    );
+    Ok(out.stdout)
+}
+
+fn valid_login(login: &str) -> bool {
+    !login.is_empty()
+        && login
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+}
+
+fn verify_selection(login: &str, account: &Account, prior: Option<&Account>) -> Result<()> {
+    ensure!(
+        login.eq_ignore_ascii_case(&account.login),
+        "unexpected GitHub CLI account"
+    );
+    // A new selection is explicit. A reused username cannot inherit an old grant.
+    if let Some(saved) = prior.filter(|saved| saved.login.eq_ignore_ascii_case(login)) {
         ensure!(
-            login
-                .bytes()
-                .all(|c| c.is_ascii_alphanumeric() || c == b'-'),
-            "invalid GitHub login"
+            saved.id == account.id,
+            "The selected GitHub login now belongs to a different account"
         );
-        cmd.args(["--user", login]);
     }
-    let out = tokio::time::timeout(Duration::from_secs(15), cmd.output()).await??;
-    ensure!(out.status.success(),"GitHub CLI cannot read the selected account. Sign in on the target device or provide a token");
-    Ok(String::from_utf8(out.stdout)
-        .context("invalid CLI output")?
-        .trim()
-        .to_string())
+    Ok(())
+}
+
+async fn cli_token(login: &str) -> Result<String> {
+    ensure!(valid_login(login), "Select a signed-in GitHub account");
+    let bytes = gh(&["auth", "token", "--hostname", "github.com", "--user", login]).await?;
+    let token = String::from_utf8(bytes).map_err(|_| anyhow!("Invalid GitHub CLI output"))?;
+    ensure!(!token.trim().is_empty(), "GitHub CLI account unavailable");
+    Ok(token.trim().into())
+}
+
+#[derive(Deserialize)]
+struct Status {
+    hosts: BTreeMap<String, Vec<CliAccount>>,
+}
+#[derive(Deserialize, Serialize)]
+struct CliAccount {
+    login: String,
+    active: bool,
+    #[serde(skip_serializing)]
+    state: String,
+}
+
+impl Status {
+    fn choices(mut self, requested: &str, pinned: Option<&Account>) -> Value {
+        let mut accounts = self.hosts.remove("github.com").unwrap_or_default();
+        let logged_out = accounts.is_empty();
+        accounts.retain(|a| a.state == "success" && valid_login(&a.login));
+        accounts.sort_by_key(|a| (!a.active, login_key(&a.login)));
+        let login = if requested.is_empty() {
+            pinned.map_or("", |a| &a.login)
+        } else {
+            requested
+        };
+        // A lost selection must never turn into permission to use another account.
+        let selected = if login.is_empty() {
+            accounts.iter().find(|a| a.active || accounts.len() == 1)
+        } else {
+            accounts
+                .iter()
+                .find(|a| a.login.eq_ignore_ascii_case(login))
+        };
+        let status = if selected.is_some() {
+            "ready"
+        } else if !login.is_empty() {
+            "missing"
+        } else if logged_out {
+            "signed_out"
+        } else if accounts.is_empty() {
+            "invalid"
+        } else {
+            "choose"
+        };
+        json!({
+            "accounts": accounts,
+            "selected": selected.map_or(login, |a| &a.login),
+            "status": status,
+        })
+    }
+}
+
+pub(super) async fn accounts(requested: &str, pinned: Option<&Account>) -> Result<Value> {
+    let bytes = gh(&[
+        "auth",
+        "status",
+        "--hostname",
+        "github.com",
+        "--json",
+        "hosts",
+    ])
+    .await?;
+    let status: Status = serde_json::from_slice(&bytes)
+        .context("Cannot read GitHub CLI status. Update gh on the target device")?;
+    Ok(status.choices(requested, pinned))
 }
 
 impl Options {
-    async fn credentials(&self, instance: &str, mut input: Secrets) -> Result<Secrets> {
-        if self.source != Source::Token {
-            input.token = cli_token(self.source, &login_key(&self.login)).await?;
-        } else if input.token.trim().is_empty() {
-            input.token = String::from_utf8(
-                vault()?
-                    .get(&format!("{instance}/token"))
-                    .await?
-                    .context("GitHub token required")?,
-            )?;
+    async fn webhook_secret(&self, instance: &str, input: &str) -> Result<String> {
+        if !input.trim().is_empty() {
+            return Ok(input.trim().to_owned());
         }
-        input.webhook_secret = input.webhook_secret.trim().to_owned();
-        if self.mode != Mode::Poll && input.webhook_secret.is_empty() {
-            input.webhook_secret = String::from_utf8(
-                vault()?
-                    .get(&format!("{instance}/webhook"))
-                    .await?
-                    .context("GitHub webhook secret required")?,
-            )?;
-        }
-        Ok(input)
+        Ok(String::from_utf8(
+            vault()?
+                .get(&format!("{instance}/webhook"))
+                .await?
+                .context("GitHub webhook secret required")?,
+        )?)
     }
-    pub(super) async fn save_secrets(&self, instance: &str, input: &Secrets) -> Result<()> {
+    pub(super) async fn save_webhook_secret(&self, instance: &str, input: &str) -> Result<()> {
         let vault = vault()?;
-        for (key, keep, secret) in [
-            ("token", self.source == Source::Token, &input.token),
-            ("webhook", self.mode != Mode::Poll, &input.webhook_secret),
-        ] {
-            let entry = format!("{instance}/{key}");
-            if self.verified.is_none() || !keep {
-                if vault.get(&entry).await?.is_some() {
-                    vault.remove(&entry).await?;
-                }
-            } else if !secret.trim().is_empty() {
-                vault.set(&entry, secret.trim().as_bytes()).await?;
+        let entry = format!("{instance}/webhook");
+        if self.verified.is_none() || self.mode == Mode::Poll {
+            if vault.get(&entry).await?.is_some() {
+                vault.remove(&entry).await?;
             }
+        } else if !input.trim().is_empty() {
+            vault.set(&entry, input.trim().as_bytes()).await?;
         }
         Ok(())
     }
@@ -186,7 +215,7 @@ impl Options {
         instance: &str,
         rules: &mut [Binding],
         previous: &Options,
-        input: Secrets,
+        webhook_secret: &str,
     ) -> Result<()> {
         self.verified = None;
         if !rules.iter().any(|r| r.connection == "github") {
@@ -201,18 +230,13 @@ impl Options {
             self.mode == Mode::Webhook || (60..=3600).contains(&self.seconds),
             "poll interval must be 60–3600 seconds"
         );
-        let secrets = self.credentials(instance, input).await?;
-        let api = Api::new(secrets.token.trim().into())?;
+        if self.mode != Mode::Poll {
+            self.webhook_secret(instance, webhook_secret).await?;
+        }
+        let api = Api::new(cli_token(&self.login).await?)?;
         let account = api.account().await?;
-        ensure!(
-            self.login.trim().is_empty() || login_key(&self.login) == login_key(&account.login),
-            "unexpected GitHub CLI account"
-        );
         let old = previous.verified.as_ref();
-        ensure!(
-            old.is_none_or(|p| p.account.id == account.id),
-            "different GitHub bot, create a separate instance"
-        );
+        verify_selection(&self.login, &account, old.map(|p| &p.account))?;
         if rules.iter().any(|r| r.connection == "github" && r.enabled) {
             self.identity = true;
         }
@@ -296,10 +320,39 @@ impl Options {
         if enabled.is_empty() && !self.identity {
             return Ok(None);
         }
-        let secrets = self.credentials(&cfg.instance, Secrets::default()).await?;
-        let api = Api::new(secrets.token.trim().into())?;
+        let token = cli_token(&pin.account.login).await?;
+        let api = Api::new(token.clone())?;
         // Restoring a polling profile must not block local sessions on GitHub.
         // Use the saved grants, then verify the CLI identity at each network boundary.
+        let account = &pin.account;
+        let webhook = !enabled.is_empty() && self.mode != Mode::Poll;
+        // Non-Unix Workers receive a snapshot of the CLI token without the
+        // per-call POSIX account guard. Check it before exposing it to a turn.
+        if webhook || cfg!(not(unix)) {
+            ensure!(
+                api.account().await?.id == account.id,
+                "GitHub CLI identity changed"
+            );
+        }
+        if webhook {
+            hooks.github = Some(Arc::new(github::Github::new(
+                "github".into(),
+                self.webhook_secret(&cfg.instance, "").await?,
+                account.login.clone(),
+                account.id,
+            )?));
+        }
+        Ok(Some(self.connect(pin, &enabled, hooks, api, token)))
+    }
+
+    fn connect(
+        &self,
+        pin: &Verified,
+        enabled: &[&Binding],
+        hooks: &mut Hooks,
+        api: Api,
+        token: String,
+    ) -> Arc<Connection> {
         let account = pin.account.clone();
         let repos = pin
             .repositories
@@ -310,29 +363,11 @@ impl Options {
         hooks
             .identities
             .push(("github".into(), account.id.to_string()));
-        let webhook = !enabled.is_empty() && self.mode != Mode::Poll;
-        // Non-Unix Workers receive a snapshot of the CLI token without the
-        // per-call POSIX account guard. Check it before exposing it to a turn.
-        if webhook || (cfg!(not(unix)) && self.source != Source::Token) {
-            ensure!(
-                api.account().await?.id == account.id,
-                "GitHub CLI identity changed"
-            );
-        }
-        if webhook {
-            hooks.github = Some(Arc::new(github::Github::new(
-                "github".into(),
-                secrets.webhook_secret,
-                account.login.clone(),
-                account.id,
-            )?));
-        }
         let connection = Arc::new(Connection {
             api,
             account,
             repos,
-            source: self.source,
-            token: secrets.token,
+            token,
             interval: self.seconds.clamp(60, 3600),
             polling: !enabled.is_empty() && self.mode != Mode::Webhook,
             health: RwLock::new(
@@ -342,7 +377,7 @@ impl Options {
         if enabled.iter().any(|r| r.reply) {
             hooks.senders.push(("github", connection.clone()));
         }
-        Ok(Some(connection))
+        connection
     }
 }
 
@@ -350,7 +385,6 @@ pub(super) struct Connection {
     pub api: Api,
     pub account: Account,
     pub repos: Vec<Repository>,
-    pub source: Source,
     pub token: String,
     interval: u64,
     pub polling: bool,
@@ -455,7 +489,7 @@ impl Connection {
         let mut rows = q
             .run(|b| {
                 let mut stmt = b.journal.prepare(
-                    "SELECT DISTINCT d.repository,d.slug FROM deliveries d
+                    "SELECT DISTINCT d.repository,d.slug FROM active_deliveries d
                      LEFT JOIN pull_watches w ON d.repository=w.repository AND d.number=w.number
                      WHERE d.number IS NOT NULL AND
                        (COALESCE(json_extract(w.checkpoint,'$.finished'),0)=0
@@ -582,31 +616,45 @@ impl Connection {
 }
 
 #[cfg(test)]
+fn offline_connection(
+    options: &Options,
+    cfg: &Config,
+    hooks: &mut Hooks,
+) -> Result<Arc<Connection>> {
+    let enabled = cfg
+        .bindings
+        .iter()
+        .filter(|r| r.connection == "github" && r.enabled)
+        .collect::<Vec<_>>();
+    let token = "offline-fixture".to_owned();
+    Ok(options.connect(
+        options.verified.as_ref().unwrap(),
+        &enabled,
+        hooks,
+        Api::new(token.clone())?,
+        token,
+    ))
+}
+
+#[cfg(test)]
 pub(super) async fn exercise_credentials() -> Result<()> {
     let mut options: Options =
-        serde_json::from_value(json!({"mode":"both","source":"token","seconds":60,
+        serde_json::from_value(json!({"mode":"both","login":"bot","seconds":60,
       "verified":{"account":{"login":"bot","id":999},"repositories":{},"members":{}}}))?;
-    let secrets = Secrets {
-        token: "fixture-pat".into(),
-        webhook_secret: "fixture-webhook".into(),
-    };
-    options.save_secrets("sample", &secrets).await?;
-    let saved = options.credentials("sample", Secrets::default()).await?;
-    assert_eq!(saved.token, secrets.token);
-    assert_eq!(saved.webhook_secret, secrets.webhook_secret);
-    assert!(options
-        .credentials("other", Secrets::default())
-        .await
-        .is_err());
+    options
+        .save_webhook_secret("sample", "fixture-webhook")
+        .await?;
+    assert_eq!(
+        options.webhook_secret("sample", "").await?,
+        "fixture-webhook"
+    );
+    assert!(options.webhook_secret("other", "").await.is_err());
     let bytes = tokio::fs::read(super::owner::root()?.join("github.vault")).await?;
-    for value in [&secrets.token, &secrets.webhook_secret] {
-        assert!(!String::from_utf8_lossy(&bytes).contains(value));
-        assert!(!serde_json::to_string(&options)?.contains(value));
-    }
+    assert!(!String::from_utf8_lossy(&bytes).contains("fixture-webhook"));
+    assert!(!serde_json::to_string(&options)?.contains("fixture-webhook"));
     options.mode = Mode::Poll;
-    options.save_secrets("sample", &Secrets::default()).await?;
+    options.save_webhook_secret("sample", "").await?;
     assert!(vault()?.get("sample/webhook").await?.is_none());
-    assert!(vault()?.get("sample/token").await?.is_some());
     let dir = tempfile::tempdir()?;
     let mut cfg = crate::tests::config(&dir)?;
     cfg.instance = "sample".into();
@@ -614,7 +662,7 @@ pub(super) async fn exercise_credentials() -> Result<()> {
     let mut hooks = Hooks::configured(&[])?;
     assert!(options.attach(&cfg, &mut hooks).await?.is_none());
     options.identity = true;
-    let conn = options.attach(&cfg, &mut hooks).await?.unwrap();
+    let conn = offline_connection(&options, &cfg, &mut hooks)?;
     assert!(conn.repos.is_empty() && !conn.polling);
     assert!(hooks.github.is_none() && hooks.senders.is_empty());
     assert_eq!(hooks.identities, [("github".to_owned(), "999".to_owned())]);
@@ -644,22 +692,14 @@ pub(super) async fn exercise_credentials() -> Result<()> {
         .resolve("sample", &mut [], &previous, Default::default())
         .await?;
     assert!(options.verified.is_none());
-    options.save_secrets("sample", &Secrets::default()).await?;
-    assert!(vault()?.get("sample/token").await?.is_none());
+    options.save_webhook_secret("sample", "").await?;
     Ok(())
 }
 
 #[cfg(test)]
 pub(super) async fn exercise_intake(options: &Options, cfg: &Config, q: &Queue) -> Result<()> {
-    let mut opts = options.clone();
-    opts.source = Source::Token;
-    let secrets = Secrets {
-        token: "offline-fixture".into(),
-        ..Default::default()
-    };
-    opts.save_secrets(&cfg.instance, &secrets).await?;
     let mut hooks = Hooks::configured(&[])?;
-    let conn = opts.attach(cfg, &mut hooks).await?.unwrap();
+    let conn = offline_connection(options, cfg, &mut hooks)?;
     assert!(hooks.github.is_none() && conn.polling);
     conn.initialize(q, 100).await?;
     conn.initialize(q, 200).await?;
@@ -702,5 +742,78 @@ impl store::SourceReader for Connection {
             .conversation(&repo)
             .read_thread(event, page)
             .await?)
+    }
+}
+
+#[cfg(test)]
+mod account_tests {
+    use super::*;
+
+    fn list(rows: Value, requested: &str, pinned: Option<&Account>) -> Value {
+        serde_json::from_value::<Status>(json!({"hosts":{"github.com":rows}}))
+            .unwrap()
+            .choices(requested, pinned)
+    }
+
+    #[test]
+    fn only_usable_logins_are_offered_and_active_is_the_default() {
+        let bot = json!({"login":"bot","active":false,"state":"success","token":"sensitive","tokenSource":"keyring"});
+        let active = json!({"login":"alice","active":true,"state":"success"});
+        let expired = json!({"login":"lost","active":true,"state":"error"});
+        assert_eq!(list(json!([]), "", None)["status"], "signed_out");
+        assert_eq!(list(json!([expired]), "", None)["status"], "invalid");
+        let only = list(json!([bot]), "", None);
+        assert_eq!(
+            only,
+            json!({"accounts":[{"login":"bot","active":false}],
+            "selected":"bot","status":"ready"})
+        );
+        let both = json!([bot, active, expired]);
+        let defaults = list(both.clone(), "", None);
+        assert_eq!(defaults["selected"], "alice");
+        assert_eq!(defaults["accounts"].as_array().unwrap().len(), 2);
+        assert_eq!(list(both, "BOT", None)["selected"], "bot");
+    }
+
+    #[test]
+    fn replacement_requires_a_matching_selection_and_rejects_reused_names() {
+        let saved = Account {
+            id: 7,
+            login: "bot".into(),
+        };
+        let replacement = Account {
+            id: 9,
+            login: "new-bot".into(),
+        };
+        let recycled = Account {
+            id: 9,
+            login: "Bot".into(),
+        };
+        assert!(verify_selection("new-bot", &replacement, Some(&saved)).is_ok());
+        assert!(verify_selection("bot", &replacement, Some(&saved)).is_err());
+        assert!(verify_selection("Bot", &recycled, Some(&saved)).is_err());
+        assert!(verify_selection("BOT", &saved, Some(&saved)).is_ok());
+    }
+
+    #[test]
+    fn explicit_choice_overrides_saved_login_but_active_account_does_not() {
+        let bot = Account {
+            id: 999,
+            login: "bot".into(),
+        };
+        let active = json!({"login":"alice","active":true,"state":"success"});
+        let other = json!({"login":"bot","active":false,"state":"success"});
+        let both = json!([active, other]);
+        assert_eq!(list(both.clone(), "", Some(&bot))["selected"], "bot");
+        assert_eq!(list(both, "alice", Some(&bot))["selected"], "alice");
+        assert_eq!(
+            list(json!([active]), "alice", Some(&bot))["status"],
+            "ready"
+        );
+        for pin in [Some(&bot), None] {
+            let lost = list(json!([active]), "bot", pin);
+            assert_eq!(lost["selected"], "bot");
+            assert_eq!(lost["status"], "missing");
+        }
     }
 }

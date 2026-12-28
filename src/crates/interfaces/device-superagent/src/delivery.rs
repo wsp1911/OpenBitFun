@@ -369,7 +369,7 @@ pub(super) async fn record_worker_pr(
     } = pull;
     let url = format!("https://github.com/{}/pull/{number}", repo.full_name);
     let repo_id = repo.id.to_string();
-    let thread = store::thread("github", &[repo_id.clone(), number.to_string()])?;
+    let thread = queue.github_thread(repo_id.clone(), number).await?;
     let kind = if recovered { "recovered" } else { "worker" };
     let digest = format!("{kind}/{repo_id}/{number}/{sha}");
     let receipt = url.clone();
@@ -382,7 +382,9 @@ pub(super) async fn record_worker_pr(
                 "INSERT INTO deliveries(ticket,revision,digest,repository,slug,branch,sha,number,url)
                  VALUES(?,?,?,?,?,?,?,?,?)
                  ON CONFLICT(repository,number) DO UPDATE SET sha=excluded.sha,digest=excluded.digest
-                 WHERE ticket=excluded.ticket AND branch=excluded.branch",
+                 WHERE ticket=excluded.ticket AND branch=excluded.branch
+                 AND NOT EXISTS (SELECT 1 FROM archived_deliveries a
+                    WHERE a.ticket=deliveries.ticket AND a.revision=deliveries.revision)",
                 params![ticket, revision, digest, repo_id, repo.full_name, branch, sha, number, receipt],
             )?;
             ensure!(n == 1, "PR already belongs to another assignment");
@@ -662,7 +664,7 @@ pub(super) async fn reconcile(
     let i = queue
         .run(move |b| {
             Ok(b.journal.query_row(
-                "SELECT repository,slug,branch,sha FROM deliveries WHERE ticket=? AND revision=?",
+                "SELECT repository,slug,branch,sha FROM active_deliveries WHERE ticket=? AND revision=?",
                 params![ticket, revision],
                 |r| {
                     Ok(Intent {
@@ -706,7 +708,7 @@ async fn record(
     pr: &Value,
 ) -> Result<()> {
     let number = verified_number(&i, pr)?;
-    let thread = store::thread("github", &[i.repo, number.to_string()])?;
+    let thread = queue.github_thread(i.repo, number).await?;
     host.submit(
         &format!("delivery/{ticket}/{revision}"),
         Command::Link { ticket, thread },

@@ -58,10 +58,14 @@ enum Action {
         #[serde(default)]
         query: String,
     },
+    GithubAccounts {
+        #[serde(default)]
+        login: String,
+    },
     CheckGithub {
         settings: Settings,
         #[serde(default)]
-        credentials: github::Secrets,
+        github_webhook_secret: String,
     },
     Save {
         #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -69,7 +73,7 @@ enum Action {
         #[serde(default)]
         feishu_secret: String,
         #[serde(default)]
-        credentials: github::Secrets,
+        github_webhook_secret: String,
         settings: Settings,
     },
     Pause {
@@ -1078,14 +1082,30 @@ impl Manager {
                     .lookup(&name, &app_id, &secret, chat.as_deref(), &query)
                     .await;
             }
+            Action::GithubAccounts { login } => {
+                let prior = slot
+                    .read()
+                    .await
+                    .settings
+                    .github
+                    .verified
+                    .as_ref()
+                    .map(|v| v.account.clone());
+                return github::accounts(&login, prior.as_ref()).await;
+            }
             Action::CheckGithub {
                 mut settings,
-                credentials,
+                github_webhook_secret,
             } => {
                 let prior = slot.read().await.settings.github.clone();
                 settings
                     .github
-                    .resolve(&name, &mut settings.bindings, &prior, credentials)
+                    .resolve(
+                        &name,
+                        &mut settings.bindings,
+                        &prior,
+                        &github_webhook_secret,
+                    )
                     .await?;
                 settings.config(&name)?;
                 return Ok(json!(settings
@@ -1095,7 +1115,7 @@ impl Manager {
             }
             Action::Save {
                 mut settings,
-                credentials,
+                github_webhook_secret,
                 feishu_secret,
                 feishu_pair,
             } => {
@@ -1123,7 +1143,12 @@ impl Manager {
                 let prior = previous.github;
                 settings
                     .github
-                    .resolve(&name, &mut settings.bindings, &prior, credentials.clone())
+                    .resolve(
+                        &name,
+                        &mut settings.bindings,
+                        &prior,
+                        &github_webhook_secret,
+                    )
                     .await?;
                 let mut s = slot.try_write().context("instance busy")?;
                 ensure!(s.settings.version == settings.version, "stale settings");
@@ -1143,7 +1168,10 @@ impl Manager {
                     );
                 }
                 if prior.verified.is_some() || settings.github.verified.is_some() {
-                    settings.github.save_secrets(&name, &credentials).await?;
+                    settings
+                        .github
+                        .save_webhook_secret(&name, &github_webhook_secret)
+                        .await?;
                 }
                 options.save_secret(&name, &feishu_secret).await?;
                 // Persist intent before changing the engine. A failed start is visible and editable.
@@ -1221,17 +1249,7 @@ impl Manager {
             require_addressed: false,
         });
         let mut view = json!({"templates":templates,"instance":name,"instances":names,"settings":s.settings,"error":s.error,"live":live,
-            "capabilities":{"version":1,"managed_sessions":true,"task_directories":true,"owner_dispatch":true,"feishu_socket":true,"feishu_pairing":true,"github_identity":true,"remote_workspace":false,"detached_worker":false}});
-        // Existing profiles predate an independent switch. Removing their last
-        // subscription should keep the configured identity visible and editable.
-        if s.settings.github.verified.is_some()
-            && s.settings
-                .bindings
-                .iter()
-                .any(|r| r.connection == "github" && r.enabled)
-        {
-            view["settings"]["github"]["identity"] = json!(true);
-        }
+            "capabilities":{"version":1,"managed_sessions":true,"task_directories":true,"owner_dispatch":true,"feishu_socket":true,"feishu_pairing":true,"github_accounts":true,"remote_workspace":false,"detached_worker":false}});
         view["settings"]["feishu"] = json!(s.settings.feishu_options());
         view["cursor"] = json!(format!("{:x}", Sha256::digest(serde_json::to_vec(&view)?)));
         Ok(view)
@@ -1386,7 +1404,7 @@ pub(super) async fn exercise() -> Result<()> {
     let settings = Settings {
         enabled: true,
         version: 1,
-        github: serde_json::from_value(json!({"mode":"poll","source":"agent","seconds":60,
+        github: serde_json::from_value(json!({"mode":"poll","login":"bot","seconds":60,
             "verified":{"account":{"login":"bot","id":999},"repositories":{"fixture/sample":{"id":42,"full_name":"fixture/sample","default_branch":"main","push":true}},
                 "members":{"alice":{"login":"alice","id":8}}}}))?,
         bindings: vec![Binding {
@@ -1698,12 +1716,20 @@ pub(super) async fn exercise() -> Result<()> {
 
 /// Read-only provider check. The instance has no driver, sender or model.
 #[tokio::test]
-#[ignore = "requires gh-agent or gh, OBF_TEST_GITHUB_REPOSITORY and OBF_TEST_GITHUB_MEMBER"]
+#[ignore = "requires gh and OBF_TEST_GITHUB_LOGIN, OBF_TEST_GITHUB_REPOSITORY, OBF_TEST_GITHUB_MEMBER"]
 async fn github_poll_probe() -> Result<()> {
     openbitfun_services_core::tls_provider::ensure_ring_crypto_provider();
     let dir = tempfile::tempdir()?;
     let manager = Manager::restore(dir.path().to_owned()).await?;
-    let settings = Settings {
+    let login = std::env::var("OBF_TEST_GITHUB_LOGIN")?;
+    let list = manager
+        .handle(serde_json::from_value(
+            json!({"action":"github_accounts","login":login}),
+        )?)
+        .await?;
+    assert_eq!(list["selected"], login);
+    assert_eq!(list["status"], "ready");
+    let mut settings = Settings {
         bindings: vec![Binding {
             id: "probe".into(),
             connection: "github".into(),
@@ -1716,6 +1742,7 @@ async fn github_poll_probe() -> Result<()> {
         }],
         ..Default::default()
     };
+    settings.github.login = login.clone();
     let verified = manager
         .handle(serde_json::from_value(json!({
             "action":"check_github","settings":settings
@@ -1724,6 +1751,7 @@ async fn github_poll_probe() -> Result<()> {
     assert!(verified["account"]["login"].is_string());
     let mut standalone = Settings::default();
     standalone.github.identity = true;
+    standalone.github.login = login;
     standalone
         .github
         .resolve("probe", &mut [], &Default::default(), Default::default())
@@ -1825,7 +1853,7 @@ fn dispatch_is_scoped_to_verified_bindings() -> Result<()> {
                 ..rule("private", "feishu", "oc_dm")
             },
         ],
-        github: serde_json::from_value(json!({"mode":"poll","source":"agent","seconds":60,
+        github: serde_json::from_value(json!({"mode":"poll","login":"bot","seconds":60,
             "verified":{"account":{"login":"bot","id":999},"repositories":{
                 "fixture/sample":{"id":42,"full_name":"fixture/sample","default_branch":"main","push":true},
                 "fixture/other":{"id":43,"full_name":"fixture/other","default_branch":"main","push":true}},

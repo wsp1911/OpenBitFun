@@ -21,7 +21,7 @@ pub(super) async fn register(q: &Queue, a: &Assignment, binding: &mut WorkerGitH
             let verified = b
                 .journal
                 .query_row(
-                    "SELECT w.slug,w.branch FROM worker_branches w JOIN deliveries d
+                    "SELECT w.slug,w.branch FROM worker_branches w JOIN active_deliveries d
              ON w.ticket=d.ticket AND w.slug=d.slug COLLATE NOCASE AND w.branch=d.branch
              WHERE w.ticket=? AND w.generation=? AND d.number IS NOT NULL",
                     params![ticket, generation],
@@ -148,13 +148,13 @@ async fn targets(q: &Queue, repo: &Repository) -> Result<Vec<Target>> {
     q.run(move |b| {
         let mut stmt = b.journal.prepare(
             "SELECT d.ticket,w.generation,d.branch,d.number,d.digest LIKE 'recovered/%',w.started,p.checkpoint
-             FROM deliveries d LEFT JOIN worker_branches w ON d.ticket=w.ticket AND d.branch=w.branch AND d.slug=w.slug COLLATE NOCASE
+             FROM active_deliveries d LEFT JOIN worker_branches w ON d.ticket=w.ticket AND d.branch=w.branch AND d.slug=w.slug COLLATE NOCASE
              LEFT JOIN pull_watches p ON d.repository=p.repository AND d.number=p.number
              WHERE d.repository=? AND d.number IS NOT NULL
              UNION ALL
              SELECT w.ticket,w.generation,w.branch,NULL,0,w.started,NULL FROM worker_branches w
              WHERE w.slug=? COLLATE NOCASE AND NOT EXISTS
-               (SELECT 1 FROM deliveries d WHERE d.ticket=w.ticket AND d.branch=w.branch AND d.slug=w.slug COLLATE NOCASE)")?;
+               (SELECT 1 FROM active_deliveries d WHERE d.ticket=w.ticket AND d.branch=w.branch AND d.slug=w.slug COLLATE NOCASE)")?;
         let mut rows = stmt.query(params![repo.id.to_string(), repo.full_name])?;
         let mut targets = Vec::new();
         while let Some(row) = rows.next()? {
@@ -291,7 +291,7 @@ async fn sync_one(
     if w.state.is_none() {
         // Repair a crash between the journal reservation and engine link.
         let ticket = target.ticket;
-        let thread = store::thread("github", &[repo.id.to_string(), n.to_string()])?;
+        let thread = q.github_thread(repo.id.to_string(), n).await?;
         host.submit(
             &format!("worker-pr/{ticket}/{thread}"),
             Command::Link { ticket, thread },

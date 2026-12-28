@@ -12,7 +12,7 @@ import {
 import { formatCount, formatTimestamp } from "../format";
 import { localizeHostError, tr, type MessageKey } from "../i18n";
 import { layout, palette, radii, space, textStyle } from "../theme";
-import { ModalDialog } from "../ui/overlays";
+import { ModalDialog, SelectDropdown } from "../ui/overlays";
 import { Button, ConfigRow, InlineBanner, InputBox, SegmentedTabs, ToggleSwitch } from "../ui/primitives";
 
 type Rule = {
@@ -23,9 +23,14 @@ type Verified = {
   account: { login: string };
   repositories: Record<string, { full_name: string; push: boolean }>;
 };
+type GithubAccounts = {
+  accounts: { login: string }[];
+  selected: string;
+  status: "ready" | "missing" | "signed_out" | "invalid" | "choose";
+};
 type Github = {
   identity?: boolean;
-  source: "agent" | "gh" | "token"; login: string; mode: "poll" | "webhook" | "both";
+  login: string; mode: "poll" | "webhook" | "both";
   seconds: number; verified?: Verified;
 };
 type DirectoryItem = { id: string; name: string; tenant_key: string };
@@ -53,14 +58,14 @@ type Task = {
 type Message = { seq: number; role: string; text: string; origin?: string; ticket?: number };
 type Review = { ticket: number; revision: number; digest: string; base: string; patch: string; repository?: string; branch: string; worker_delivery?: boolean; can_publish: boolean };
 type Overview = {
-  templates: Rule[]; instance: string; instances: string[]; settings: Settings; error?: string; cursor: string; capabilities: { version: number; managed_sessions?: boolean; task_directories?: boolean; owner_dispatch?: boolean; feishu_socket?: boolean; feishu_pairing?: boolean; github_identity?: boolean };
+  templates: Rule[]; instance: string; instances: string[]; settings: Settings; error?: string; cursor: string; capabilities: { version: number; managed_sessions?: boolean; task_directories?: boolean; owner_dispatch?: boolean; feishu_socket?: boolean; feishu_pairing?: boolean; github_accounts?: boolean };
   live?: {
     feishu?: { state: "starting" | "ready" | "error"; error?: string };
     github?: { state: "starting" | "ready" | "error" | "webhook" | "identity"; last_success?: number; next?: number; error?: string };
     workspace: string; session: string; revision: number; pending: number; tickets: Task[]; messages: Message[];
     permissions: { permission: string; ticket: number; action: string; resources: unknown; details: unknown }[];
     failed: [number, string][]; channels: { recent_reports: unknown[]; unknown_sends: string[]; uncertain_sessions: string[] };
-    deliveries: { ticket: number; revision: number; sha: string; url?: string; branch: string }[];
+    deliveries: { ticket: number; revision: number; sha: string; url?: string; branch: string; archived: boolean }[];
   };
 };
 type Intent = { action: string; [key: string]: unknown };
@@ -76,21 +81,21 @@ const error = signal("");
 const instance = signal("");
 const message = signal("");
 const live = () => overview()?.live;
-const token = signal("");
+const githubAccounts = signal<GithubAccounts | null>(null);
 const hookSecret = signal("");
 const checked = signal<Verified | null>(null);
 function clearCredentials() {
   clearFeishu();
   checked.set(null);
-  token.set("");
+  githubAccounts.set(null);
   hookSecret.set("");
 }
 const githubInbox = () => !!draft()?.bindings.some(b => b.connection === "github");
-function credentials() {
-  return {
-    token: draft()?.github.source === "token" ? token() : "",
-    webhook_secret: githubInbox() && draft()?.github.mode !== "poll" ? hookSecret() : "",
-  };
+const usesGithub = () => githubInbox() || !!draft()?.github.identity;
+const githubReady = () => !usesGithub() || githubAccounts()?.status === "ready";
+function githubWebhook() {
+  return githubInbox() && draft()?.github.mode !== "poll" && hookSecret()
+    ? { github_webhook_secret: hookSecret() } : {};
 }
 let sequence = 0;
 
@@ -443,18 +448,69 @@ function GithubForm() {
     checked.set(null);
     draft.set({ ...draft()!, github: { ...gh(), ...patch, verified: undefined } });
   }
+  const loading = signal(false);
+  const loadError = signal("");
+  let disposed = false;
+  cleanup(() => { disposed = true; githubAccounts.set(null); });
+  async function refresh() {
+    if (!overview()?.capabilities.github_accounts || loading()) return;
+    const device = selected();
+    loading.set(true);
+    loadError.set("");
+    githubAccounts.set(null);
+    checked.set(null);
+    try {
+      const result = await call<GithubAccounts>({ action: "github_accounts", login: gh().login });
+      if (disposed || selected() !== device) return;
+      if (result.selected !== gh().login) edit({ login: result.selected });
+      githubAccounts.set(result);
+    } catch (e) {
+      if (!disposed && selected() === device) {
+        loadError.set(localizeHostError(String(e)));
+      }
+    } finally {
+      if (!disposed) loading.set(false);
+    }
+  }
+  // Refetch after a profile reset even when a failed start keeps the form mounted.
+  const version = computed(() => draft()?.version);
+  effect(() => {
+    version();
+    untracked(() => { void refresh(); });
+  });
   return <View style={card()}>
     <Text style={textStyle("label", { color: palette().text })}>{tr("deviceSuperAgent.gitAccount")}</Text>
-    <If when={overview()?.capabilities.github_identity}>
+    <If when={overview()?.capabilities.github_accounts} else={<InlineBanner tone="warning" message={tr("deviceSuperAgent.updateHost")} />}>
+      <View style={row}>
+        <If when={githubAccounts()}>{list => <>
+          <If when={list().status === "missing"}>
+            <Text style={textStyle("label", { color: palette().text })}>@{list().selected}</Text>
+          </If>
+          <If when={list().accounts.length > 0}>
+            <SelectDropdown size="sm" accessibilityLabel="agent-gh-account" value={gh().login}
+              placeholder={tr("deviceSuperAgent.ghChoose")} disabled={busy()}
+              options={list().accounts.map(a => ({ value: a.login, accessibilityLabel: "agent-gh-" + a.login,
+                label: "@" + a.login }))}
+              onChange={login => {
+                edit({ login });
+                githubAccounts.set({ ...list(), selected: login, status: "ready" });
+              }} />
+          </If>
+        </>}</If>
+        <Button label={tr(loading() ? "common.loading" : "common.refresh")} disabled={busy() || loading()}
+          accessibilityLabel="agent-gh-refresh" onPress={() => void refresh()} />
+      </View>
+      <If when={loadError()}><InlineBanner tone="warning" message={loadError()} /></If>
+      <If when={loadError() || githubAccounts()?.status === "invalid"}>
+        <Text style={secondary()}>{tr("deviceSuperAgent.ghInvalid")}</Text>
+      </If>
+      <If when={githubAccounts()?.status === "signed_out" || githubAccounts()?.status === "missing"}>
+        <Text style={secondary()}>{tr("deviceSuperAgent.ghSignIn")}</Text>
+      </If>
+      <If when={githubReady() && overview()?.settings.github.login && overview()?.settings.github.login !== gh().login}>
+        <InlineBanner tone="warning" message={tr("deviceSuperAgent.ghSwitch")} />
+      </If>
       <Text style={secondary()}>{tr("deviceSuperAgent.identityHelp")}</Text>
-    </If>
-    <SegmentedTabs size="sm" value={gh().source} options={[
-      { value: "agent", label: "gh-agent" }, { value: "gh", label: "gh" }, { value: "token", label: "Token" },
-    ]} onChange={value => { token.set(""); edit({ source: value as Github["source"], login: "" }); }} />
-    <Text style={secondary()}>{tr(gh().source === "agent" ? "deviceSuperAgent.agentHelp" : gh().source === "gh" ? "deviceSuperAgent.ghHelp" : "deviceSuperAgent.tokenHelp")}</Text>
-    <InputBox label={tr("deviceSuperAgent.login")} value={gh().login} onChange={login => edit({ login })} accessibilityLabel="agent-login" />
-    <If when={gh().source === "token"}>
-      <InputBox masked={true} label="GitHub Token" value={token()} onChange={v => { token.set(v); edit({}); }} />
     </If>
     <If when={githubInbox()}>
       <SegmentedTabs size="sm" value={gh().mode} options={[
@@ -468,9 +524,9 @@ function GithubForm() {
       </If>
       <Text style={secondary()}>{tr("deviceSuperAgent.sharedBot")}</Text>
     </If>
-    <Button label={tr("deviceSuperAgent.check")} disabled={busy()} accessibilityLabel="agent-check"
-      onPress={() => void perform({ action: "check_github", settings: draft(), credentials: credentials() })} />
-    <If when={verified()}>{v => <View style={{ gap: space.sm }}>
+    <Button label={tr("deviceSuperAgent.check")} disabled={busy() || !githubReady()} accessibilityLabel="agent-check"
+      onPress={() => void perform({ action: "check_github", settings: draft(), ...githubWebhook() })} />
+    <If when={githubReady() ? verified() : undefined}>{v => <View style={{ gap: space.sm }}>
       <Text style={secondary()}>{tr("deviceSuperAgent.verified")} @{v().account.login}</Text>
       <Each of={Object.values(v().repositories)}>
         {repo => <Text style={secondary()}>{repo().full_name} · {tr(repo().push ? "deviceSuperAgent.push" : "deviceSuperAgent.noPush")}</Text>}
@@ -499,20 +555,19 @@ function SettingsForm() {
     <InputBox label={tr("deviceSuperAgent.workers")} value={String(draft()!.workers)} onChange={value => edit({ workers: Number(value) })} />
     <InputBox label={tr("deviceSuperAgent.workRoot")} value={draft()!.work_root} onChange={work_root => edit({ work_root })} accessibilityLabel="agent-work-root" />
     <Text style={secondary()}>{tr("deviceSuperAgent.dispatchHint")}</Text>
-    <If when={overview()?.capabilities.github_identity && !draft()?.bindings.some(b => b.connection === "github" && b.enabled)}>
+    <If when={overview()?.capabilities.github_accounts && !draft()?.bindings.some(b => b.connection === "github" && b.enabled)}>
       <ConfigRow label={tr("deviceSuperAgent.identity")} wrap divider={false}
         description={tr("deviceSuperAgent.identityHint")}>
         <ToggleSwitch accessibilityLabel="agent-github-identity" value={!!draft()?.github.identity}
           onChange={identity => {
             if (!githubInbox()) {
-              token.set("");
               hookSecret.set("");
             }
             edit({ github: { ...draft()!.github, identity, verified: undefined } });
           }} />
       </ConfigRow>
     </If>
-    <If when={githubInbox() || (overview()?.capabilities.github_identity && draft()?.github.identity)}>
+    <If when={usesGithub()}>
       <GithubForm />
     </If>
     <Text style={textStyle("label", { color: palette().text })}>{tr("deviceSuperAgent.bindings")}</Text>
@@ -536,8 +591,8 @@ function SettingsForm() {
       <InputBox label={tr("deviceSuperAgent.port")} value={String(draft()!.port)} onChange={value => edit({ port: Number(value) })} />
     </If>
     <View style={row}>
-      <Button label={tr("deviceSuperAgent.enable")} variant="primary" disabled={busy() || instance() !== selected()?.instance || needsPairing()}
-        accessibilityLabel="agent-save" onPress={() => void perform({ action: "save", settings: draft(), credentials: credentials(), ...(pairing()?.confirmed ? { feishu_pair: pairing()!.id } : {}), ...(socket() && feishuSecret() ? { feishu_secret: feishuSecret() } : {}) }, () => { if (live()) { tab.set("main"); if (followChoice()) openManaged(live()!.session); } })} />
+      <Button label={tr("deviceSuperAgent.enable")} variant="primary" disabled={busy() || instance() !== selected()?.instance || needsPairing() || !githubReady()}
+        accessibilityLabel="agent-save" onPress={() => void perform({ action: "save", settings: draft(), ...githubWebhook(), ...(pairing()?.confirmed ? { feishu_pair: pairing()!.id } : {}), ...(socket() && feishuSecret() ? { feishu_secret: feishuSecret() } : {}) }, () => { if (live()) { tab.set("main"); if (followChoice()) openManaged(live()!.session); } })} />
       <If when={overview()?.settings.enabled}>
         <Button label={tr("deviceSuperAgent.disable")} disabled={busy()} onPress={() => void perform({ action: "disable", version: overview()!.settings.version })} />
       </If>
@@ -830,7 +885,7 @@ function TaskList() {
     <Each of={live()?.deliveries ?? []}>
       {item => <View style={card()}>
         <Text style={secondary()}>#{item().ticket} · {item().url ?? item().branch} · {item().sha}</Text>
-        <If when={!item().url}>
+        <If when={!item().url && !item().archived}>
           <Button label={tr("deviceSuperAgent.reconcile")} disabled={busy()} onPress={() => void perform({ action: "reconcile", ticket: item().ticket, revision: item().revision })} />
         </If>
       </View>}

@@ -14,6 +14,7 @@ pub(crate) struct Bridge {
     pub queue: Store,
     pub(crate) journal: Connection,
     target: String,
+    github_epoch: i64,
     _owner: std::fs::File,
 }
 
@@ -132,9 +133,15 @@ impl Queue {
             queue,
             journal,
             target,
+            github_epoch: 0,
             _owner: owner,
         }))))
     }
+    pub(crate) async fn github_thread(&self, repo: String, number: u64) -> Result<String> {
+        self.run(move |b| b.origin("github", &[repo, number.to_string()]))
+            .await
+    }
+
     pub(crate) async fn run<T: Send + 'static>(
         &self,
         f: impl FnOnce(&mut Bridge) -> Result<T> + Send + 'static,
@@ -245,7 +252,7 @@ impl Bridge {
             return Ok(true);
         }
         let target = work_target(w, &s)?;
-        let origin = thread(&e.connection, &e.path)?;
+        let origin = self.origin(&e.connection, &e.path)?;
         let message = if words.next() == Some("status") && words.next().is_none() {
             let ticket: Option<u64> = self
                 .journal
@@ -336,7 +343,7 @@ impl Bridge {
             let linked: Option<u64> = self
                 .journal
                 .query_row(
-                    "SELECT ticket FROM deliveries WHERE repository=? AND number=?",
+                    "SELECT ticket FROM active_deliveries WHERE repository=? AND number=?",
                     params![e.path[0], e.path[1]],
                     |r| r.get(0),
                 )
@@ -357,13 +364,13 @@ impl Bridge {
                 host.submit(
                     &format!("review/{}", w.id),
                     Command::Link {
-                        thread: thread(&e.connection, &e.path)?,
+                        thread: self.origin(&e.connection, &e.path)?,
                         ticket,
                     },
                 )?;
             }
         }
-        let origin = thread(&e.connection, &e.path)?;
+        let origin = self.origin(&e.connection, &e.path)?;
         // Only extend the engine's wake decision after the raw event passed
         // routing. A strict binding or a queued event revoked on reconfigure
         // cannot become an implicit mention. Ticket routing still wins.
@@ -433,8 +440,26 @@ impl Bridge {
         Ok(())
     }
 
-    pub(crate) fn bind_sources(&mut self, sources: &[(String, String)]) -> Result<()> {
+    fn origin(&self, connection: &str, path: &[String]) -> Result<String> {
+        // Engine links outlive stopped tickets. A new mention on the same issue
+        // must be able to start fresh, including after switching A -> B -> A.
+        if connection == "github" && self.github_epoch != 0 {
+            return Ok(serde_json::to_string(&(
+                connection,
+                path,
+                self.github_epoch,
+            ))?);
+        }
+        thread(connection, path)
+    }
+
+    pub(crate) fn bind_sources(
+        &mut self,
+        sources: &[(String, String)],
+        managed: bool,
+    ) -> Result<()> {
         let tx = self.journal.transaction()?;
+        let mut change = None;
         for (connection, identity) in sources {
             tx.execute(
                 "INSERT OR IGNORE INTO sources(connection,identity) VALUES(?,?)",
@@ -445,11 +470,45 @@ impl Bridge {
                 [connection],
                 |r| r.get(0),
             )?;
-            ensure!(
-                &saved == identity,
-                "{connection} identity changed, use a separate state directory"
-            );
+            if &saved != identity {
+                ensure!(
+                    managed && connection == "github",
+                    "{connection} identity changed, use a separate state directory"
+                );
+                change = Some((saved, identity));
+            }
         }
+        if let Some((previous, current)) = change {
+            // Fence Threadport first. A crash before the journal commit leaves
+            // the old source ID, so reopening repeats this step safely. Normal
+            // configure() below reconciles the revoked inputs with the engine
+            // before any driver, listener or sender can start.
+            let mut kept = self.queue.bindings()?;
+            kept.retain(|rule| rule.connection != "github");
+            self.queue.configure(&kept)?;
+            tx.execute(
+                "INSERT INTO github_switches(previous,current,switched_at) VALUES(?,?,?)",
+                params![previous, current, now()],
+            )?;
+            tx.execute(
+                "INSERT OR IGNORE INTO archived_deliveries(ticket,revision,switch_id)
+                SELECT ticket,revision,? FROM deliveries",
+                [tx.last_insert_rowid()],
+            )?;
+            tx.execute_batch(
+                "DELETE FROM github_cursors;
+                DELETE FROM worker_branches;
+                DELETE FROM pull_watches;",
+            )?;
+            tx.execute(
+                "UPDATE sources SET identity=? WHERE connection='github'",
+                [current],
+            )?;
+        }
+        self.github_epoch =
+            tx.query_row("SELECT COALESCE(MAX(id),0) FROM github_switches", [], |r| {
+                r.get(0)
+            })?;
         tx.commit()?;
         Ok(())
     }
@@ -796,14 +855,18 @@ impl Bridge {
             .collect::<rusqlite::Result<Vec<_>>>()?;
         let deliveries = self
             .journal
-            .prepare("SELECT ticket,revision,sha,branch,url FROM deliveries ORDER BY rowid DESC")?
+            .prepare(
+                "SELECT ticket,revision,sha,branch,url,a.switch_id IS NOT NULL
+                FROM deliveries d LEFT JOIN archived_deliveries a USING(ticket,revision)
+                ORDER BY d.rowid DESC",
+            )?
             .query_map([], |r| {
                 Ok(json!({
                     "ticket":r.get::<_,i64>(0)?,
                     "revision":r.get::<_,i64>(1)?,
                     "sha":r.get::<_,String>(2)?,
                     "branch":r.get::<_,String>(3)?,
-                    "url":r.get::<_,Option<String>>(4)?
+                    "url":r.get::<_,Option<String>>(4)?, "archived":r.get::<_,bool>(5)?
                 }))
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;

@@ -89,27 +89,22 @@ fn quote(s: &str) -> String {
 }
 
 #[cfg(unix)]
-fn cli_script(cli: &Path, account: &Account, agent: bool) -> Result<String> {
+fn cli_script(cli: &Path, account: &Account) -> Result<String> {
     let program = quote(cli.to_str().context("invalid CLI path")?);
-    let user = if agent {
-        String::new()
-    } else {
-        format!(" --user {}", quote(&account.login))
-    };
-    // Resolve the selected account inside the shim. Repository commands and
-    // tests do not inherit its token. Restore PATH before invoking gh-agent,
-    // which may itself exec gh by name.
+    let user = quote(&account.login);
+    // Only gh receives the selected account token. Restore the host PATH
+    // before invoking it so the shim cannot recursively call itself.
     Ok(format!(
         r#"#!/bin/sh
 set -eu
 PATH="$OBF_WORKER_SYSTEM_PATH"
 export PATH
 unset GH_TOKEN GITHUB_TOKEN
-GH_TOKEN=$(unset GH_CONFIG_DIR; {program} auth token --hostname github.com{user} </dev/null) || exit 1
+GH_TOKEN=$(unset GH_CONFIG_DIR; {program} auth token --hostname github.com --user {user} </dev/null) || exit 1
 [ -n "$GH_TOKEN" ] || exit 1
 export GH_TOKEN
-[ "$(gh api user --jq .id </dev/null)" = "{}" ] || {{ echo "GitHub agent identity mismatch" >&2; exit 1; }}
-exec gh "$@"
+[ "$({program} api user --jq .id </dev/null)" = "{}" ] || {{ echo "GitHub agent identity mismatch" >&2; exit 1; }}
+exec {program} "$@"
 "#,
         account.id
     ))
@@ -238,22 +233,11 @@ pub(super) async fn prepare(
         match bot.credentials {
             Credentials::Connection(conn) => {
                 #[cfg(unix)]
-                if conn.source != github::Source::Token {
-                    let agent = conn.source == github::Source::Agent;
-                    let program = if agent {
-                        github::agent_path().context("gh-agent unavailable")?
-                    } else {
-                        github::gh_path()
-                    };
-                    executable(
-                        &root.join("gh"),
-                        &cli_script(&program, &bot.account, agent)?,
-                    )
-                    .await?;
-                } else {
-                    environment.remove.retain(|k| k != "GH_TOKEN");
-                    vars.insert("GH_TOKEN".into(), conn.token.clone());
-                }
+                executable(
+                    &root.join("gh"),
+                    &cli_script(&github::gh_path(), &conn.account)?,
+                )
+                .await?;
                 #[cfg(not(unix))]
                 vars.insert("GH_TOKEN".into(), conn.token.clone());
             }
@@ -299,13 +283,17 @@ mod tests {
     use openbitfun_services_core::process_manager::create_tokio_command;
 
     #[tokio::test]
-    async fn agent_wrapper_preserves_stdin_and_refuses_wrong_identity() -> Result<()> {
+    async fn gh_wrapper_selects_account_preserves_stdin_and_refuses_wrong_identity() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let cli = tmp.path().join("agent's gh");
-        executable(&cli,"#!/bin/sh\n[ \"$1 $2\" = 'auth token' ] && [ -z \"$GH_TOKEN$GH_CONFIG_DIR\" ] && echo fixture").await?;
         executable(
-            &tmp.path().join("gh"),
+            &cli,
             r#"#!/bin/sh
+if [ "$1" = auth ] && [ "$2" = token ]; then
+    [ "$*" = 'auth token --hostname github.com --user bot' ] && [ -z "$GH_TOKEN$GH_CONFIG_DIR" ] || exit 3
+    echo fixture
+    exit 0
+fi
 [ "$GH_TOKEN" = fixture ] || exit 2
 if [ "$1" = api ]; then echo 999; else cat; fi
 "#,
@@ -321,7 +309,6 @@ if [ "$1" = api ]; then echo 999; else cat; fi
                         id,
                         login: "bot".into(),
                     },
-                    true,
                 )?,
             )
             .await?;
@@ -349,21 +336,20 @@ if [ "$1" = api ]; then echo 999; else cat; fi
     }
 
     #[tokio::test]
-    #[ignore = "requires a configured gh-agent and the expected numeric GitHub account ID"]
-    async fn check_agent_identity_read_only() -> Result<()> {
+    #[ignore = "requires gh, OBF_TEST_GITHUB_LOGIN and OBF_EXPECTED_AGENT_ID"]
+    async fn check_gh_identity_read_only() -> Result<()> {
         let id = std::env::var("OBF_EXPECTED_AGENT_ID")?.parse()?;
         let tmp = tempfile::tempdir()?;
         let shim = tmp.path().join("gh");
-        let cli = github::agent_path().context("gh-agent unavailable")?;
+        let cli = github::gh_path();
         executable(
             &shim,
             &cli_script(
                 &cli,
                 &Account {
                     id,
-                    login: String::new(),
+                    login: std::env::var("OBF_TEST_GITHUB_LOGIN")?,
                 },
-                true,
             )?,
         )
         .await?;
@@ -379,7 +365,7 @@ if [ "$1" = api ]; then echo 999; else cat; fi
             .await?;
         ensure!(
             out.status.success() && String::from_utf8(out.stdout)?.trim() == id.to_string(),
-            "unexpected gh-agent identity"
+            "unexpected GitHub CLI identity"
         );
         Ok(())
     }

@@ -1202,13 +1202,18 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string };
     if (frame.action !== "device_superagent_control") return invoke(data);
-    if ((data as { request: { action: string } }).request.action === "check_github") {
+    const action = (data as { request: { action: string } }).request.action;
+    if (action === "github_accounts") return { ok: true, value: {
+      selected: "alice", status: "ready",
+      accounts: [{ login: "alice", active: true }, { login: "bot", active: false }],
+    } };
+    if (action === "check_github") {
       return { ok: true, value: { account: { login: "bot" }, repositories: { repo: { full_name: "owner/repo", push: true } } } };
     }
     return { ok: true, value: {
-      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true },
+      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, github_accounts: true },
       settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
-        github: { source: "agent", mode: "poll", seconds: 60, login: "" },
+        github: { mode: "poll", seconds: 60, login: "" },
         workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
       templates: [{ connection: "github", path: [], actors: [], enabled: true, reply: true,
         require_addressed: false, target: "superagent:default" }],
@@ -1236,20 +1241,81 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   await app.type("agent-rule-path", "https://github.com/owner/repo");
   await app.type("agent-rule-scope", "7");
   await app.type("agent-rule-members", "alice,bob");
-  await app.type("agent-login", "bot");
+  await app.waitFor("agent-gh-account");
+  await app.press("agent-gh-account");
+  await app.waitFor("agent-gh-bot");
+  await app.press("agent-gh-bot");
   await app.press("agent-check");
   await app.waitFor("text:owner/repo · Can push");
   await app.press("agent-save");
   const call = host.fleetCalls.find(c => c.command === "device_superagent_control" && (c.args.request as { action: string }).action === "save");
   expect(call?.target).toBe("dev-b");
-  const request = call?.args.request as { settings: { bindings: { id: string }[] } };
+  const request = call?.args.request as { settings: { github: object; bindings: { id: string }[] } };
   for (const field of ["allow_dispatch", "repository", "project_actors"]) {
     expect(field in request.settings).toBe(false);
   }
   expect(request.settings).toMatchObject({ work_root: "/srv/tasks", dispatch_bindings: [request.settings.bindings[0]!.id] });
-  expect(request.settings).toMatchObject({ github: { source: "agent", mode: "poll", seconds: 60, login: "bot" } });
+  expect(request.settings).toMatchObject({ github: { mode: "poll", seconds: 60, login: "bot" } });
+  expect("credentials" in request).toBe(false);
+  expect("source" in request.settings.github).toBe(false);
   expect(request.settings.bindings[0]).toMatchObject({ connection: "github", path: ["https://github.com/owner/repo", "7"], actors: ["alice", "bob"], target: "superagent:default", require_addressed: true, reply: false });
   expect(host.pageHostCalls).toEqual([]);
+});
+
+test("a peer keeps its saved GitHub bot unless a replacement is explicitly selected", async () => {
+  const backend = createBackend();
+  const invoke = backend.handlers["openbitfun.invoke"]!;
+  let refreshes = 0;
+  let version = 1;
+  let savedLogin = "bot";
+  backend.handlers["openbitfun.invoke"] = data => {
+    const frame = data as { action: string; request: { action: string; login?: string; settings?: { github: { login: string } } } };
+    if (frame.action !== "device_superagent_control") return invoke(data);
+    if (frame.request.action === "github_accounts") {
+      expect(frame.request.login).toBe(savedLogin);
+      const ready = ++refreshes > 1;
+      const accounts = [{ login: "owner", active: true }];
+      if (ready) accounts.push({ login: "bot", active: false });
+      return { ok: true, value: { accounts, selected: savedLogin, status: ready ? "ready" : "missing" } };
+    }
+    if (frame.request.action === "save") {
+      savedLogin = frame.request.settings!.github.login;
+      version++;
+    }
+    return { ok: true, value: {
+      instance: "default", instances: [], cursor: "initial",
+      capabilities: { version: 1, owner_dispatch: true, github_accounts: true },
+      settings: { version, enabled: false, paused: false, model: "primary", worker_model: "",
+        github: { identity: true, mode: "poll", seconds: 60, login: savedLogin,
+          verified: { account: { login: savedLogin }, repositories: {} } },
+        workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
+      templates: [],
+    } };
+  };
+  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: host.handlers } });
+  await showDevices(app);
+  await app.press("sidebar-device-actions-dev-b");
+  await app.press("device-superagent-dev-b");
+  const signIn = "text:Account missing or signed out. Select another account or run gh auth login on the target device, then refresh.";
+  await app.waitFor(signIn);
+  expect(app.shows("agent-gh-account")).toBe(true);
+  await app.press("agent-gh-refresh");
+  await app.waitUntil(() => !app.shows(signIn) && refreshes === 2);
+  await app.press("agent-save");
+  const calls = host.fleetCalls.filter(c => c.command === "device_superagent_control" && c.target === "dev-b")
+    .map(c => c.args.request as { action: string });
+  expect(calls.find(r => r.action === "save")).toMatchObject({ settings: { github: { login: "bot" } } });
+  await app.waitFor("agent-gh-account");
+  await app.press("agent-gh-account");
+  await app.waitFor("agent-gh-owner");
+  await app.press("agent-gh-owner");
+  await app.waitUntil(() => app.texts().some(text => text.includes("Saving stops GitHub tasks")));
+  await app.press("agent-save");
+  const saves = host.fleetCalls.filter(c => c.command === "device_superagent_control" && c.target === "dev-b"
+    && (c.args.request as { action: string }).action === "save");
+  expect(saves.length).toBe(2);
+  expect(saves[1]!.args.request).toMatchObject({ instance: "default", settings: { github: { login: "owner" } } });
 });
 
 test("Feishu long connection selects a peer's group and searched members without a webhook", async () => {
@@ -1258,6 +1324,9 @@ test("Feishu long connection selects a peer's group and searched members without
   backend.handlers["openbitfun.invoke"] = data => {
     const frame = data as { action: string; request: { action: string; chat?: string; query?: string } };
     if (frame.action !== "device_superagent_control") return invoke(data);
+    if (frame.request.action === "github_accounts") return { ok: true, value: {
+      selected: "gitbot", status: "ready", accounts: [{ login: "gitbot", active: true }],
+    } };
     if (frame.request.action === "feishu_directory") {
       const req = frame.request;
       const items = !req.chat ? [{ id: "oc_a", name: "Team" }]
@@ -1265,9 +1334,9 @@ test("Feishu long connection selects a peer's group and searched members without
       return { ok: true, value: { bot: { name: "Helper", open_id: "ou_bot" }, items, more: false } };
     }
     return { ok: true, value: {
-      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, feishu_socket: true, github_identity: true },
+      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, feishu_socket: true, github_accounts: true },
       settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
-        github: { source: "agent", mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
+        github: { mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
         workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
       templates: [{ connection: "feishu", path: [], actors: [], enabled: true, reply: true,
         require_addressed: false, target: "superagent:default" }],
@@ -1283,8 +1352,7 @@ test("Feishu long connection selects a peer's group and searched members without
   await app.waitFor("agent-rule-mention");
   expect(app.texts().some(text => text.includes("session:name") || text.includes("superagent:default"))).toBe(false);
   await app.press("agent-github-identity");
-  await app.waitFor("agent-login");
-  await app.type("agent-login", "gitbot");
+  await app.waitFor("agent-gh-account");
 
   expect(app.shows("agent-rule-path")).toBe(false);
   expect(app.shows("agent-rule-members")).toBe(false);
@@ -1335,9 +1403,9 @@ test("Feishu private pairing confirms a single sender on the selected device wit
       peer: { actor: "ou_me", chat: "oc_dm" }, tenant: "company",
     } };
     return { ok: true, value: {
-      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, feishu_socket: true, feishu_pairing: true, github_identity: true },
+      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, feishu_socket: true, feishu_pairing: true, github_accounts: true },
       settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
-        github: { source: "agent", mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
+        github: { mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
         workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
       templates: [{ connection: "feishu", path: [], actors: [], enabled: true, reply: true,
         require_addressed: false, target: "superagent:default" }],

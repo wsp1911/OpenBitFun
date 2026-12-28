@@ -199,7 +199,9 @@ impl Service {
     ) -> Result<Self> {
         let state = cfg.instance_dir().await?;
         let queue = Queue::open(&state, &cfg.instance)?;
-        queue.run(move |b| b.bind_sources(&sources)).await?;
+        queue
+            .run(move |b| b.bind_sources(&sources, managed))
+            .await?;
         let io = Arc::new(operator::LocalIo {
             work_root: cfg.work_root.clone(),
             models,

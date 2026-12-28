@@ -947,6 +947,130 @@ fn reload_stops_active_worker_and_preserves_narrow_deny() -> Result<()> {
 }
 
 #[test]
+fn github_account_switch_isolates_inbox_and_preserves_sessions() -> Result<()> {
+    async fn open_as(cfg: &Config, id: &str) -> Result<Service> {
+        let model = Arc::new(Script::default());
+        model.resume.notify_one();
+        Service::open_models(
+            cfg,
+            model.clone(),
+            model,
+            None,
+            vec![
+                ("github".into(), id.into()),
+                ("feishu".into(), "same".into()),
+            ],
+            true,
+            None,
+        )
+        .await
+    }
+    isolated(
+        "github_account_switch_isolates_inbox_and_preserves_sessions",
+        async {
+            let dir = tempfile::tempdir()?;
+            let mut cfg = config(&dir)?;
+            let service = open_as(&cfg, "7").await?;
+            let session = service.host.main_session().to_owned();
+            let stop = CancellationToken::new();
+            let driver = service.host.clone();
+            let shutdown = stop.clone();
+            let job = tokio::spawn(async move { driver.serve(shutdown).await });
+            let q = &service.io.queue;
+            let first = q.github_thread("42".into(), 1).await?;
+            let original = q.ingest(event("first", "1")).await?.id;
+            q.accept_one(&service.host).await?;
+            while !q.run(store::Bridge::flush).await? {
+                wait(&stop).await;
+            }
+            stop.cancel();
+            job.await??;
+            let queued = q.ingest(event("queued", "2")).await?.id;
+            let chat = q
+                .ingest(threadport::Event {
+                    connection: "feishu".into(),
+                    path: vec!["room".into(), "root".into()],
+                    ..event("chat", "1")
+                })
+                .await?
+                .id;
+            q.run(|b| {
+                b.journal.execute_batch(
+                    "INSERT INTO deliveries VALUES
+                        (17,3,'receipt','42','fixture/sample','topic','head',1,'url');
+                     INSERT INTO github_cursors VALUES('scope','before');
+                     INSERT INTO worker_branches VALUES(17,1,'fixture/sample','topic',1);
+                     INSERT INTO pull_watches VALUES('42',1,'{}');",
+                )?;
+                Ok(())
+            })
+            .await?;
+            drop(service);
+
+            cfg.policy.version += 1;
+            let service = open_as(&cfg, "9").await?;
+            assert_eq!(service.host.main_session(), session);
+            assert_eq!(service.host.snapshot()?.tickets[0].phase, Phase::Stopped);
+            let q = &service.io.queue;
+            let host = service.host.clone();
+            q.run(move |b| {
+                assert!(b.queue.delivery_status(&original)?.revoked);
+                assert!(b.queue.delivery_status(&queued)?.revoked);
+                assert!(!b.queue.delivery_status(&chat)?.revoked);
+                assert!(b.claim_send("github", &host)?.is_none());
+                assert_eq!(b.overview()?["deliveries"][0]["archived"], true);
+                for table in [
+                    "active_deliveries",
+                    "github_cursors",
+                    "worker_branches",
+                    "pull_watches",
+                ] {
+                    let sql = format!("SELECT COUNT(*) FROM {table}");
+                    let count: i64 = b.journal.query_row(&sql, [], |r| r.get(0))?;
+                    assert_eq!(count, 0, "{table}");
+                }
+                Ok(())
+            })
+            .await?;
+            let second = q.github_thread("42".into(), 1).await?;
+            assert_ne!(first, second);
+            assert!(q.accept_one(&service.host).await?); // Feishu
+            let before = service.host.snapshot()?.pending_effects.len();
+            let current = q.ingest(event("second", "1")).await?.id;
+            assert!(q.accept_one(&service.host).await?);
+            assert_eq!(service.host.snapshot()?.pending_effects.len(), before + 1);
+            drop(service);
+
+            let service = open_as(&cfg, "9").await?;
+            let q = &service.io.queue;
+            assert_eq!(q.github_thread("42".into(), 1).await?, second);
+            let id = current.clone();
+            assert!(
+                !q.run(move |b| Ok(b.queue.delivery_status(&id)?.revoked))
+                    .await?
+            );
+            drop(service);
+
+            cfg.policy.version += 1;
+            let service = open_as(&cfg, "7").await?;
+            let q = &service.io.queue;
+            let third = q.github_thread("42".into(), 1).await?;
+            assert_ne!(first, third);
+            assert_ne!(second, third);
+            assert!(
+                q.run(move |b| Ok(b.queue.delivery_status(&current)?.revoked))
+                    .await?
+            );
+            let before = service.host.snapshot()?.pending_effects.len();
+            q.ingest(event("third", "1")).await?;
+            assert!(q.accept_one(&service.host).await?);
+            assert_eq!(service.host.snapshot()?.pending_effects.len(), before + 1);
+            Ok(())
+        },
+    )
+}
+
+#[test]
 fn message_preferences_preserve_tickets_and_fence_replies() -> Result<()> {
     isolated(
         "message_preferences_preserve_tickets_and_fence_replies",

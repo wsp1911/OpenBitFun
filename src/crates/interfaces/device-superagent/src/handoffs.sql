@@ -39,3 +39,15 @@ CREATE TABLE IF NOT EXISTS worker_branches(
 CREATE TABLE IF NOT EXISTS pull_watches(
     repository TEXT NOT NULL, number INTEGER NOT NULL, checkpoint TEXT NOT NULL,
     PRIMARY KEY(repository,number));
+
+-- Each explicit account change starts a new set of GitHub discussions.
+-- Keep previous receipts visible without watching them under another identity.
+CREATE TABLE IF NOT EXISTS github_switches(
+    id INTEGER PRIMARY KEY, previous TEXT NOT NULL, current TEXT NOT NULL, switched_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS archived_deliveries(
+    ticket INTEGER NOT NULL, revision INTEGER NOT NULL, switch_id INTEGER NOT NULL,
+    PRIMARY KEY(ticket,revision));
+CREATE VIEW IF NOT EXISTS active_deliveries AS
+    SELECT d.* FROM deliveries d WHERE NOT EXISTS (
+        SELECT 1 FROM archived_deliveries a WHERE a.ticket=d.ticket AND a.revision=d.revision
+    );
