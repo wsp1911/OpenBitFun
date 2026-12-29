@@ -58,6 +58,7 @@ type Task = {
 type Message = { seq: number; role: string; text: string; origin?: string; ticket?: number };
 type Review = { ticket: number; revision: number; digest: string; base: string; patch: string; repository?: string; branch: string; worker_delivery?: boolean; can_publish: boolean };
 type Overview = {
+  dispatch_new_bindings?: boolean;
   templates: Rule[]; instance: string; instances: string[]; settings: Settings; error?: string; cursor: string; capabilities: { version: number; managed_sessions?: boolean; task_directories?: boolean; owner_dispatch?: boolean; feishu_socket?: boolean; feishu_pairing?: boolean; github_accounts?: boolean };
   live?: {
     feishu?: { state: "starting" | "ready" | "error"; error?: string };
@@ -198,7 +199,10 @@ function setChatKind(rule: string, direct: boolean, peer?: Peer) {
   if (direct) peers[rule] = peer ?? { chat: "", actor: "" };
   else delete peers[rule];
   draft.set({ ...form, feishu: { ...form.feishu!, direct: peers },
-    dispatch_bindings: form.dispatch_bindings.filter(id => id !== rule),
+    // Keep a new binding's draft choice through pairing. Replacing a saved
+    // chat or peer still requires a fresh grant for the new recipient.
+    dispatch_bindings: overview()?.settings.bindings.some(b => b.id === rule)
+      ? form.dispatch_bindings.filter(id => id !== rule) : form.dispatch_bindings,
     bindings: form.bindings.map(b => b.id === rule ? { ...b, path: peer ? [peer.chat] : [],
       actors: peer ? [peer.actor] : [], require_addressed: false } : b) });
 }
@@ -583,7 +587,12 @@ function SettingsForm() {
         {rule => <Button label={rule().connection === "github" ? "+ GitHub" : "+ Feishu"}
           accessibilityLabel={`agent-add-${rule().connection}`} onPress={() => {
             const id = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
-            edit({ bindings: [...draft()!.bindings, { ...rule(), id }] });
+            const form = draft()!;
+            edit({
+              bindings: [...form.bindings, { ...rule(), id }],
+              dispatch_bindings: overview()?.dispatch_new_bindings
+                ? [...form.dispatch_bindings, id] : form.dispatch_bindings,
+            });
           }} />}
       </Each>
     </View>

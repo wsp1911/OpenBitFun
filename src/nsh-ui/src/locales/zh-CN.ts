@@ -5084,7 +5084,7 @@ export const zhCNMessages: Record<MessageKey, string> = {
   "deviceSuperAgent.paused": "已暂停，新任务会排队等待",
   "deviceSuperAgent.workerDelivery": "如需为 GitHub 任务创建或更新草稿 PR，请在 Worker 会话中提出。",
   "deviceSuperAgent.directoryScope": "你可以直接在主会话派工。Worker 在所选设备的空任务目录中启动，按需克隆仓库。",
-  "deviceSuperAgent.dispatchAccess": "默认仅允许绑定成员与主会话对话。开启派工后，成员可通过 Worker 在此设备上执行命令、修改文件和提交 PR，无需逐次确认。",
+  "deviceSuperAgent.dispatchAccess": "开启派工后，绑定成员可通过 Worker 在此设备上执行命令、修改文件和提交 PR，无需逐次确认。若只允许成员与主会话对话，请关闭派工。",
   "deviceSuperAgent.ruleDispatch": "允许此绑定的成员发起派工",
   "deviceSuperAgent.dispatchHint": "留空使用实例下的 work 目录。",
   "deviceSuperAgent.workRoot": "新任务的父目录（所选设备上的绝对路径，可选）",

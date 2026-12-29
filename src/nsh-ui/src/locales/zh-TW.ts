@@ -5084,7 +5084,7 @@ export const zhTWMessages: Record<MessageKey, string> = {
   "deviceSuperAgent.paused": "已暫停，新任務將排隊等候",
   "deviceSuperAgent.workerDelivery": "如需為 GitHub 任務建立或更新草稿 PR，請在 Worker 會話中提出。",
   "deviceSuperAgent.directoryScope": "你可以直接在主會話派工。Worker 在所選裝置的空白任務目錄中啟動，按需複製儲存庫。",
-  "deviceSuperAgent.dispatchAccess": "預設僅允許綁定成員與主工作階段對話。啟用派工後，成員可透過 Worker 在此裝置上執行命令、修改檔案和提交 PR，無需逐次確認。",
+  "deviceSuperAgent.dispatchAccess": "啟用派工後，綁定成員可透過 Worker 在此裝置上執行命令、修改檔案和提交 PR，無需逐次確認。若只允許成員與主工作階段對話，請關閉派工。",
   "deviceSuperAgent.ruleDispatch": "允許此綁定的成員發起派工",
   "deviceSuperAgent.dispatchHint": "留空使用實例下的 work 目錄。",
   "deviceSuperAgent.workRoot": "新任務的父目錄（所選裝置上的絕對路徑，選填）",

@@ -5085,7 +5085,7 @@ export const enUSMessages = {
   "deviceSuperAgent.paused": "Paused · new work will wait",
   "deviceSuperAgent.workerDelivery": "For a GitHub task, ask the worker to create or update the draft PR.",
   "deviceSuperAgent.directoryScope": "You can assign work from the main session. Workers start in empty folders on the selected device and clone repositories as needed.",
-  "deviceSuperAgent.dispatchAccess": "By default, members of this binding can only chat with the main session. If you enable dispatch, they can ask Workers to run commands, edit files and open PRs on this device without confirmation for each action.",
+  "deviceSuperAgent.dispatchAccess": "With dispatch enabled, members can ask Workers to run commands, edit files and open PRs on this device without confirmation for each action. Turn off dispatch to limit members to chatting with the main session.",
   "deviceSuperAgent.ruleDispatch": "Allow members of this binding to request workers",
   "deviceSuperAgent.dispatchHint": "Leave blank to use the instance’s work folder.",
   "deviceSuperAgent.workRoot": "Parent folder for new tasks on this device (optional)",

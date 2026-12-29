@@ -1215,6 +1215,7 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
       settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
         github: { mode: "poll", seconds: 60, login: "" },
         workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
+      dispatch_new_bindings: true,
       templates: [{ connection: "github", path: [], actors: [], enabled: true, reply: true,
         require_addressed: false, target: "superagent:default" }],
     } };
@@ -1231,7 +1232,6 @@ test("a phone can configure a GitHub binding on a peer without a local workspace
   await app.press("agent-add-github");
   await app.waitFor("agent-rule-mention");
   expect(app.texts().some(text => text.includes("session:name") || text.includes("superagent:default"))).toBe(false);
-  await app.press("agent-rule-dispatch");
   await app.press("agent-rule-mention");
   expect(app.shows("agent-rule-reply")).toBe(false);
   await app.press("agent-rule-advanced");
@@ -1338,6 +1338,7 @@ test("Feishu long connection selects a peer's group and searched members without
       settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
         github: { mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
         workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
+      dispatch_new_bindings: true,
       templates: [{ connection: "feishu", path: [], actors: [], enabled: true, reply: true,
         require_addressed: false, target: "superagent:default" }],
     } };
@@ -1374,7 +1375,6 @@ test("Feishu long connection selects a peer's group and searched members without
   await app.waitFor("fs-select-ou_b");
   await app.press("fs-select-ou_b");
   await app.press("fs-remove-ou_a");
-  await app.press("agent-rule-dispatch");
   await app.press("agent-save");
   const calls = host.fleetCalls.filter(c => c.command === "device_superagent_control" && c.target === "dev-b")
     .map(c => c.args.request as { action: string; settings: { bindings: RuleFixture[]; dispatch_bindings: string[] } });
@@ -1390,61 +1390,64 @@ test("Feishu long connection selects a peer's group and searched members without
   expect(host.pageHostCalls).toEqual([]);
 });
 
-test("Feishu private pairing confirms a single sender on the selected device without group access", async () => {
-  const backend = createBackend();
-  const invoke = backend.handlers["openbitfun.invoke"]!;
-  backend.handlers["openbitfun.invoke"] = data => {
-    const frame = data as { action: string; request: { action: string; chat?: string; query?: string } };
-    if (frame.action !== "device_superagent_control") return invoke(data);
-    if (frame.request.action === "feishu_pair_start") return { ok: true, value: {
-      id: "challenge", code: "/pair abc123", bot: { name: "Helper", open_id: "ou_bot" },
-    } };
-    if (frame.request.action === "feishu_pair_status") return { ok: true, value: {
-      peer: { actor: "ou_me", chat: "oc_dm" }, tenant: "company",
-    } };
-    return { ok: true, value: {
-      instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, feishu_socket: true, feishu_pairing: true, github_accounts: true },
-      settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
-        github: { mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
-        workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
-      templates: [{ connection: "feishu", path: [], actors: [], enabled: true, reply: true,
-        require_addressed: false, target: "superagent:default" }],
-    } };
-  };
-  const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
-  const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: host.handlers } });
-  await showDevices(app);
-  await app.press("sidebar-device-actions-dev-b");
-  await app.press("device-superagent-dev-b");
-  await app.waitFor("agent-add-feishu");
-  await app.press("agent-add-feishu");
-  await app.waitFor("fs-direct");
-  await app.press("agent-rule-dispatch");
-  await app.press("fs-direct");
-  await app.waitFor("fs-pair-start");
-  expect(app.shows("fs-check")).toBe(false);
-  expect(app.shows("agent-rule-mention")).toBe(false);
-  await app.type("fs-app", "cli_test");
-  await app.type("fs-secret", "test-only");
-  await app.press("fs-pair-start");
-  await app.waitFor("text:/pair abc123");
-  await app.press("fs-pair-check");
-  await app.waitFor("fs-pair-confirm");
-  await app.press("fs-pair-confirm");
-  await app.press("agent-save");
-  const calls = host.fleetCalls.filter(c => c.command === "device_superagent_control" && c.target === "dev-b")
-    .map(c => c.args.request as { action: string; rule?: string; settings?: unknown });
-  expect(calls.some(c => c.action === "feishu_directory")).toBe(false);
-  const start = calls.find(c => c.action === "feishu_pair_start")!;
-  expect(start).toMatchObject({ app_id: "cli_test", secret: "test-only" });
-  expect(calls.find(c => c.action === "feishu_pair_status")).toMatchObject({ id: "challenge" });
-  const save = calls.find(c => c.action === "save")!;
-  expect(save).toMatchObject({ feishu_pair: "challenge", feishu_secret: "test-only", settings: {
-    dispatch_bindings: [], feishu: { direct: { [start.rule!]: { actor: "ou_me", chat: "oc_dm" } } },
-    bindings: [{ id: start.rule, path: ["oc_dm"], actors: ["ou_me"], require_addressed: false, reply: true }],
-  } });
-  expect(JSON.stringify(save.settings).includes("/pair")).toBe(false);
-});
+for (const optOut of [false, true]) {
+  test(`Feishu private pairing preserves the dispatch ${optOut ? "opt-out" : "default"} for a single sender`, async () => {
+    const backend = createBackend();
+    const invoke = backend.handlers["openbitfun.invoke"]!;
+    backend.handlers["openbitfun.invoke"] = data => {
+      const frame = data as { action: string; request: { action: string; chat?: string; query?: string } };
+      if (frame.action !== "device_superagent_control") return invoke(data);
+      if (frame.request.action === "feishu_pair_start") return { ok: true, value: {
+        id: "challenge", code: "/pair abc123", bot: { name: "Helper", open_id: "ou_bot" },
+      } };
+      if (frame.request.action === "feishu_pair_status") return { ok: true, value: {
+        peer: { actor: "ou_me", chat: "oc_dm" }, tenant: "company",
+      } };
+      return { ok: true, value: {
+        instance: "default", instances: [], cursor: "initial", capabilities: { version: 1, owner_dispatch: true, feishu_socket: true, feishu_pairing: true, github_accounts: true },
+        settings: { version: 0, enabled: false, paused: false, model: "primary", worker_model: "",
+          github: { mode: "poll", seconds: 60, login: "" }, feishu: { mode: "socket", app_id: "" },
+          workers: 1, work_root: "", dispatch_bindings: [], port: 8787, bindings: [] },
+        dispatch_new_bindings: true,
+        templates: [{ connection: "feishu", path: [], actors: [], enabled: true, reply: true,
+          require_addressed: false, target: "superagent:default" }],
+      } };
+    };
+    const host = fleetObpHost(backend, { fleet: ENTRY, navigator: navigator() });
+    const app = await open("./fixtures/obpApp.tsx", { ...PHONE, host: { handlers: host.handlers } });
+    await showDevices(app);
+    await app.press("sidebar-device-actions-dev-b");
+    await app.press("device-superagent-dev-b");
+    await app.waitFor("agent-add-feishu");
+    await app.press("agent-add-feishu");
+    await app.waitFor("fs-direct");
+    if (optOut) await app.press("agent-rule-dispatch");
+    await app.press("fs-direct");
+    await app.waitFor("fs-pair-start");
+    expect(app.shows("fs-check")).toBe(false);
+    expect(app.shows("agent-rule-mention")).toBe(false);
+    await app.type("fs-app", "cli_test");
+    await app.type("fs-secret", "test-only");
+    await app.press("fs-pair-start");
+    await app.waitFor("text:/pair abc123");
+    await app.press("fs-pair-check");
+    await app.waitFor("fs-pair-confirm");
+    await app.press("fs-pair-confirm");
+    await app.press("agent-save");
+    const calls = host.fleetCalls.filter(c => c.command === "device_superagent_control" && c.target === "dev-b")
+      .map(c => c.args.request as { action: string; rule?: string; settings?: unknown });
+    expect(calls.some(c => c.action === "feishu_directory")).toBe(false);
+    const start = calls.find(c => c.action === "feishu_pair_start")!;
+    expect(start).toMatchObject({ app_id: "cli_test", secret: "test-only" });
+    expect(calls.find(c => c.action === "feishu_pair_status")).toMatchObject({ id: "challenge" });
+    const save = calls.find(c => c.action === "save")!;
+    expect(save).toMatchObject({ feishu_pair: "challenge", feishu_secret: "test-only", settings: {
+      dispatch_bindings: optOut ? [] : [start.rule], feishu: { direct: { [start.rule!]: { actor: "ou_me", chat: "oc_dm" } } },
+      bindings: [{ id: start.rule, path: ["oc_dm"], actors: ["ou_me"], require_addressed: false, reply: true }],
+    } });
+    expect(JSON.stringify(save.settings).includes("/pair")).toBe(false);
+  });
+}
 
 test("a product main session keeps its role in the standard composer on its device", async () => {
   const backend = createBackend();

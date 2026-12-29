@@ -1248,7 +1248,7 @@ impl Manager {
             reply: true,
             require_addressed: false,
         });
-        let mut view = json!({"templates":templates,"instance":name,"instances":names,"settings":s.settings,"error":s.error,"live":live,
+        let mut view = json!({"templates":templates,"dispatch_new_bindings":true,"instance":name,"instances":names,"settings":s.settings,"error":s.error,"live":live,
             "capabilities":{"version":1,"managed_sessions":true,"task_directories":true,"owner_dispatch":true,"feishu_socket":true,"feishu_pairing":true,"github_accounts":true,"remote_workspace":false,"detached_worker":false}});
         view["settings"]["feishu"] = json!(s.settings.feishu_options());
         view["cursor"] = json!(format!("{:x}", Sha256::digest(serde_json::to_vec(&view)?)));

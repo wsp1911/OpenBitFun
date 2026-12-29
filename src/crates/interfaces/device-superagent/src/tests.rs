@@ -1436,6 +1436,7 @@ fn managed_restart() -> Result<()> {
         assert_eq!(view["capabilities"]["owner_dispatch"], true);
         assert_eq!(view["capabilities"]["feishu_socket"], true);
         assert_eq!(view["settings"]["feishu"]["mode"], "socket");
+        assert_eq!(view["dispatch_new_bindings"], true);
         let templates = view["templates"].as_array().unwrap();
         for channel in ["github", "feishu"] {
             let rule = templates
